@@ -11,8 +11,13 @@
 // does not sum history on every paint. Both move inside one interactive
 // transaction, so they cannot drift.
 //
+// A TOP-UP IS CREDITED FROM TWO PLACES, the browser result and the webhook,
+// and both go through recordTopup(), which writes the payment's capture and
+// the credit together. Before the webhook did it, closing the page early left a
+// top-up paid for and never credited.
+//
 // WHAT MAKES A DOUBLE CREDIT IMPOSSIBLE: `WalletEntry.razorpayPaymentId` is
-// UNIQUE. The verify endpoint can be called twice by a retrying client, or by a
+// UNIQUE, and so is the payment on its capture. The verify endpoint can be called twice by a retrying client, or by a
 // webhook racing the checkout callback, and the second insert loses to the
 // constraint rather than crediting the account again. That is a database
 // guarantee, not a check-then-act, so it holds under genuine concurrency where
@@ -32,7 +37,11 @@ import Razorpay from 'razorpay';
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
 import { ApiError } from '../utils/ApiError';
-import type { Prisma, WalletEntryType } from '../generated/prisma/client';
+import { isDeletedAccount } from '../utils/deletedAccount';
+import type { PaymentIssue, Prisma, WalletEntryType } from '../generated/prisma/client';
+import {
+  alertPaymentIssue, findCapture, paymentIssueError, readPayment, saveCapture, type CapturedPayment,
+} from './paymentCapture.service';
 
 // Single shared client, mirroring payment.service. Null when keys are absent so
 // the app still boots and everything else keeps working.
@@ -57,6 +66,9 @@ function requireRazorpay(): Razorpay {
  */
 export const MIN_TOPUP = 100;
 export const MAX_TOPUP = 50_000;
+
+type WalletRow = Prisma.WalletGetPayload<object>;
+type WalletEntryRow = Prisma.WalletEntryGetPayload<object>;
 
 /**
  * Credits are rounded to 2dp on every write.
@@ -270,33 +282,81 @@ export async function verifyTopup(
     throw new ApiError(400, 'This payment was not a wallet top-up');
   }
 
-  const amount = credits(Number(payment.amount) / 100);
+  const recorded = await recordTopup(readPayment(payment), wallet.id);
+  if ('issue' in recorded) throw paymentIssueError(recorded.issue);
+  return recorded;
+}
 
+/**
+ * Credit a captured top-up to the wallet its order named, and record the
+ * payment, in one database transaction. Called by the browser result above and
+ * by the webhook, in either order.
+ *
+ * Says what is wrong instead when it cannot be credited: the account has been
+ * deleted since, or the payment is in another currency. The money is recorded
+ * either way, for an admin to send back.
+ */
+export async function recordTopup(
+  payment: CapturedPayment,
+  walletId: string,
+): Promise<{ wallet: WalletRow; entry: WalletEntryRow } | { issue: PaymentIssue }> {
   try {
-    return await prisma.$transaction((tx) =>
-      applyEntry(tx, {
-        walletId: wallet.id,
+    const outcome = await prisma.$transaction(async (tx) => {
+      // The lock applyEntry and account deletion both take, so the account
+      // cannot be deleted between this check and the credit.
+      await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${walletId} FOR UPDATE`;
+
+      const recorded = await findCapture(tx, payment.id);
+      if (recorded) return { already: true as const, issue: recorded.issue };
+
+      const wallet = await tx.wallet.findUnique({
+        where: { id: walletId },
+        select: { currency: true, user: { select: { email: true } } },
+      });
+      const issue: PaymentIssue | null = !wallet || isDeletedAccount(wallet.user)
+        ? 'ORDER_CLOSED'
+        : wallet.currency !== payment.currency ? 'WRONG_AMOUNT' : null;
+
+      if (!(await saveCapture(tx, payment, wallet ? { walletId } : {}, issue))) {
+        return { already: true as const, issue: null };
+      }
+      if (issue) return { already: false as const, issue };
+
+      const amount = credits(Number(payment.amountPaise) / 100);
+      const credited = await applyEntry(tx, {
+        walletId,
         type: 'TOPUP',
         delta: amount,
         note: `Added ₹${amount.toLocaleString('en-IN')}`,
-        razorpayPaymentId: paymentId,
-        razorpayOrderId: orderId,
-      }),
-    );
-  } catch (e) {
-    // The unique index on razorpayPaymentId fired, so this payment has already
-    // been credited. That is a retry or a webhook racing the callback, not an
-    // error the shopper should see: hand back the wallet as it stands, which is
-    // the answer they were asking for.
-    if (isDuplicatePayment(e)) {
-      const settled = await prisma.wallet.findUniqueOrThrow({ where: { id: wallet.id } });
-      const entry = await prisma.walletEntry.findUnique({
-        where: { razorpayPaymentId: paymentId },
+        razorpayPaymentId: payment.id,
+        razorpayOrderId: payment.orderId,
       });
-      return { wallet: settled, entry: entry! };
-    }
+      return { already: false as const, issue: null, credited };
+    });
+
+    if (!outcome.already && outcome.issue) alertPaymentIssue(payment, outcome.issue);
+    if (outcome.issue) return { issue: outcome.issue };
+    if ('credited' in outcome && outcome.credited) return outcome.credited;
+    return creditedAlready(walletId, payment.id);
+  } catch (e) {
+    // The unique index on razorpayPaymentId fired, so this payment was credited
+    // before captures were recorded. That is a retry, not an error the shopper
+    // should see.
+    if (isDuplicatePayment(e)) return creditedAlready(walletId, payment.id);
     throw e;
   }
+}
+
+// Already credited: hand back the wallet as it stands, which is the answer the
+// shopper was asking for.
+async function creditedAlready(walletId: string, paymentId: string) {
+  const [wallet, entry] = await Promise.all([
+    prisma.wallet.findUniqueOrThrow({ where: { id: walletId } }),
+    prisma.walletEntry.findUnique({ where: { razorpayPaymentId: paymentId } }),
+  ]);
+  // Recorded, but with no credit behind it: never answer as if there were one.
+  if (!entry || entry.walletId !== walletId) return { issue: 'UNKNOWN_ORDER' as const };
+  return { wallet, entry };
 }
 
 /** P2002 on razorpayPaymentId: this payment is already on the ledger. */

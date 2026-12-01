@@ -26,7 +26,10 @@ const CONFIRM_PHRASE = 'PURGE_DEMO_DATA';
 
 interface DemoData {
   counts: Record<string, number>;
-  paid: { transactions: number; retailPayments: number; retailOrders: number; walletTopUps: number };
+  paid: {
+    transactions: number; retailPayments: number; retailOrders: number; walletTopUps: number;
+    captures: number; sellerPayments: number;
+  };
   accounts: string[];
   demoSuffix: string;
 }
@@ -112,7 +115,8 @@ export function DemoDataCard() {
         <div className="cb-small" style={{ color: 'var(--cb-ember)' }}>
           Real payments are attached to this data: {demo.paid.transactions} deals,{' '}
           {demo.paid.retailPayments} shop payments, {demo.paid.retailOrders} paid shop orders,{' '}
-          {demo.paid.walletTopUps} wallet top-ups. Nothing can be removed from here while that is
+          {demo.paid.walletTopUps} wallet top-ups, {demo.paid.captures} recorded payments,{' '}
+          {demo.paid.sellerPayments} seller payments. Nothing can be removed from here while that is
           true, because money reached a demo account and somebody has to look at it first.
         </div>
       ) : (

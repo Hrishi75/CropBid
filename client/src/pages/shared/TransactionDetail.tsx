@@ -203,18 +203,18 @@ export function TransactionDetail() {
   const isFarmer = user?.id === transaction.farmerId;
   const isBuyer = user?.id === transaction.buyerId;
 
-  // Freight is a real deduction from the seller's side, but only once we have
-  // actually booked a carrier. Until then there is no cost to show, and 0 is
-  // not a stand-in for "unknown": treating it as one would print a settlement
-  // figure the seller is not going to receive.
-  const freightCost = transaction.shipment?.transportCost ?? 0;
-  const freightKnown = transaction.shipment?.transportCost != null;
   // Trade deals carry their delivery terms and the server's arithmetic for
-  // them (Transaction.freight). Retail lots have none: household delivery is
-  // the shop order's fee.
-  const freight = !transaction.retailOrder ? transaction.freight : undefined;
-  const freightPriced = freight ? freight.amount != null : freightKnown;
-  const sellerShare = freight ? freight.sellerShare ?? 0 : freightCost;
+  // them (Transaction.freight). Until delivery is priced there is no cost to
+  // show, and 0 is not a stand-in for "unknown": treating it as one would print
+  // a settlement figure the seller is not going to receive.
+  //
+  // A HOUSEHOLD LOT NEVER PAYS FREIGHT. Its delivery is the shop order's fee,
+  // so a carrier booked for it is CropBid's cost. This page used to work out
+  // its own deduction from the shipment and take it off the shop.
+  const isShopOrder = !!transaction.retailOrder;
+  const freight = !isShopOrder ? transaction.freight : undefined;
+  const freightPriced = isShopOrder || freight?.amount != null;
+  const sellerShare = freight?.sellerShare ?? 0;
   // What the buyer is charged: goods plus their share of delivery.
   const payAmount = freight?.buyerPays ?? transaction.totalAmount;
   const awaitingQuote = freight?.awaitingQuote ?? false;
@@ -232,7 +232,9 @@ export function TransactionDetail() {
   const moneyState = transaction.paymentStatus === 'AWAITING_PAYMENT' ? 'due'
     : transaction.paymentStatus === 'CANCELLED' ? 'not charged'
       : transaction.paymentStatus === 'REFUNDED' ? 'refunding'
-        : transaction.paymentStatus === 'RELEASED' ? 'released'
+        // Released means the seller is due, not paid. Not "due" here either:
+        // the figure beside this word is the whole sale, before the fee.
+        : transaction.paymentStatus === 'RELEASED' ? 'confirmed'
           : 'held';
 
   // Retail shop orders only: a trade deal has a contract behind it, and
@@ -392,7 +394,7 @@ export function TransactionDetail() {
             the total below.
           */}
           {freight && <SpecRow label="Delivery terms" value={freightLabel(freight.paidBy)} />}
-          {(!freight || freight.paidBy !== 'BUYER') && (
+          {!isShopOrder && freight?.paidBy !== 'BUYER' && (
             <SpecRow
               label={freight?.paidBy === 'SPLIT' ? "Delivery, seller's half" : 'Delivery (paid by seller)'}
               value={freightPriced
@@ -443,7 +445,9 @@ export function TransactionDetail() {
             <p className="cb-tiny" style={{ marginTop: 8, color: 'var(--cb-ink-3)' }}>
               CropBid books the transport, so the delivery is ours to answer
               for.{' '}
-              {freight?.paidBy === 'BUYER'
+              {isShopOrder
+                ? isFarmer ? 'You do not pay for it.' : 'Any delivery charge is on your order, and the shop does not pay it.'
+                : freight?.paidBy === 'BUYER'
                 ? isBuyer ? 'You pay the delivery charge, together with the goods.' : 'The buyer pays the delivery charge.'
                 : freight?.paidBy === 'SPLIT'
                   ? isBuyer

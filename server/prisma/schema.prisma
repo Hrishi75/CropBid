@@ -250,9 +250,9 @@ model User {
   /// (utils/consent.ts). The DPDP Act puts proving consent on us. Null means
   /// none was recorded: accounts made before 2026-10-05, or by an app build
   /// that did not show the box.
-  consentAt      DateTime?
-  consentVersion String?
-  mustChangePassword Boolean @default(false)
+  consentAt          DateTime?
+  consentVersion     String?
+  mustChangePassword Boolean   @default(false)
 
   /// When support last reset this password. A token allowed to skip the
   /// current-password check carries this value, and changePassword compares
@@ -924,7 +924,90 @@ model Transaction {
   // Logistics
   shipment Shipment?
 
+  // Every payment that reached us for this deal, and the record of paying its
+  // seller. Neither is included in a trader's read of the deal.
+  captures      PaymentCapture[]
+  sellerPayment SellerPayment?
+
   @@index([retailOrderId])
+}
+
+// A payment the provider took, whether or not it paid for anything. The row is
+// written in the same database transaction as whatever the money did, so there
+// is no capture that moved an order and left no trace, and none that did
+// nothing and left no trace either: a second payment for a paid deal, one for
+// a deal already called off, one for the wrong amount, or one we cannot place.
+//
+// `issue` says the money needs a person (an admin works them in
+// Admin → Money), and issueAmountPaise is how much of it: on a basket where one
+// order was already paid, it is that order's share, not the whole payment.
+//
+// Amounts are whole paise in a BigInt. Int stops near ₹2.1 crore.
+enum PaymentIssue {
+  UNKNOWN_ORDER // We cannot tell what this was for
+  DUPLICATE // What it was for had already been paid
+  ORDER_CLOSED // The deal or order was cancelled or refunded, or the account deleted
+  WRONG_AMOUNT // Not the amount or currency we asked for, so nothing was marked paid
+}
+
+model PaymentCapture {
+  id String @id @default(uuid())
+
+  // Which merchant account took it. Refunds have to go back through the same
+  // one, and a payment id is only unique inside its own account.
+  paymentAccount    String
+  providerPaymentId String
+  providerOrderId   String?
+
+  amountPaise BigInt
+  currency    String
+
+  // At most one of these. Restrict: a record of money taken is never removed
+  // by deleting what it was for.
+  transactionId   String?
+  transaction     Transaction?   @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  retailPaymentId String?
+  retailPayment   RetailPayment? @relation(fields: [retailPaymentId], references: [id], onDelete: Restrict)
+  walletId        String?
+  wallet          Wallet?        @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  issue            PaymentIssue?
+  issueAmountPaise BigInt?
+
+  // Set by the admin who dealt with it, with what they did.
+  resolvedAt     DateTime?
+  resolvedById   String?
+  resolutionNote String?
+
+  createdAt DateTime @default(now())
+
+  // What makes the browser result and the webhook safe to arrive together.
+  @@unique([paymentAccount, providerPaymentId])
+  @@index([issue, resolvedAt, createdAt])
+  @@index([transactionId])
+  @@index([retailPaymentId])
+  @@index([walletId])
+}
+
+// What an admin recorded about paying a seller for one released deal. The
+// transfer itself is made by hand at the bank (CLAUDE.md §6); this moves no
+// money. It exists so RELEASED ("the seller is due") can be told apart from
+// "the seller has been paid", which is also what lets a seller with finished
+// deals delete their account.
+model SellerPayment {
+  id String @id @default(uuid())
+
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+
+  // Zero means nothing was owed, which needs a note saying why.
+  amountPaise BigInt
+  reference   String?
+  note        String?
+
+  // Not a relation: the record outlives the admin's account.
+  recordedById String
+  createdAt    DateTime @default(now())
 }
 
 // =============================================================================
@@ -1028,6 +1111,8 @@ model RetailPayment {
   updatedAt DateTime @updatedAt
 
   orders RetailOrder[]
+
+  captures PaymentCapture[]
 
   @@index([buyerId, paidAt])
 }
@@ -1205,6 +1290,8 @@ model Wallet {
   currency Currency @default(INR)
 
   entries WalletEntry[]
+
+  captures PaymentCapture[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1950,7 +2037,7 @@ model SecurityIncident {
   /// Why an incident once recorded as exposing personal data was found not
   /// to. Required to untick personalDataAffected, so the reporting duty
   /// cannot disappear without a reason on record (incident.service).
-  exposureRuledOut String?
+  exposureRuledOut     String?
 
   boardNotifiedAt DateTime? // First intimation to the Board, without delay
   boardReportAt   DateTime? // Detailed report to the Board, due within 72 hours

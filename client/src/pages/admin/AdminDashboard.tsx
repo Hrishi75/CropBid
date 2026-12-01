@@ -4,8 +4,9 @@
 // Admin home. Loads platform-wide stats (users, listings, bids, transactions,
 // GMV, revenue) from /admin/stats and the triage queue from /admin/attention.
 //
-// "Needs attention" is the ops worklist, and today it holds one thing: deals
-// with no freight booked. CropBid arranges every delivery (CLAUDE.md §2a), so a
+// "Needs attention" is the ops worklist. It leads with one line for each money
+// queue that has something in it (Admin, Money), then lists the deals with no
+// freight booked. CropBid arranges every delivery (CLAUDE.md §2a), so a
 // closed deal is work that has not been started, and each row links straight
 // into the booking form. The queue is derived from transaction state, not from
 // the notifications that announce a deal, so ops cannot lose a job by missing a
@@ -218,7 +219,7 @@ export function AdminDashboard() {
             </div>
           ) : attention.length === 0 ? (
             <div style={{ padding: '28px 18px', textAlign: 'center' }} className="cb-tiny">
-              All clear. Every deal has transport booked.
+              All clear. No money to deal with, and every deal has transport booked.
             </div>
           ) : (
             attention.map((item, i) => (

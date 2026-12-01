@@ -25,7 +25,7 @@ import { Prisma } from '../generated/prisma/client';
 import type { PaymentStatus } from '../generated/prisma/enums';
 import { ApiError } from '../utils/ApiError';
 import { buyerPayable, buyerPaysFreight, freightShares } from '../utils/freight';
-import { notifyDeliveryUpdate, notifyPaymentReleased } from './notification.helpers';
+import { notifyDeliveryUpdate, notifyPaymentReleased, notifyRefundApproved } from './notification.helpers';
 import { redactTransactionContact, redactTransactionContacts } from './contactVisibility';
 
 export const PLATFORM_FEE_PERCENT = 2.0;
@@ -127,6 +127,11 @@ export function sellerNetAmount(
 // here so the web and the app cannot disagree about a split. `amount` is the
 // quote, or the booked cost on a seller-pays deal booked without one; null
 // while nobody has priced it yet.
+//
+// A HOUSEHOLD LOT NEVER CARRIES FREIGHT, even with a shipment booked for it.
+// The shopper's delivery fee pays for that delivery and CropBid keeps it
+// (CLAUDE.md §3b), so a carrier's cost taken off the shop as well charged it
+// for a delivery it does not pay for.
 export function freightSummary(tx: {
   totalAmount: number;
   platformFeeAmount: number;
@@ -135,7 +140,7 @@ export function freightSummary(tx: {
   retailOrderId?: string | null;
   shipment?: { transportCost?: number | null } | null;
 }) {
-  const amount = tx.freightQuote ?? tx.shipment?.transportCost ?? null;
+  const amount = tx.retailOrderId ? 0 : tx.freightQuote ?? tx.shipment?.transportCost ?? null;
   const shares = freightShares(tx.freightPaidBy, amount);
   return {
     paidBy: tx.freightPaidBy,
@@ -454,26 +459,21 @@ export async function updateDeliveryStatus(
   const cropName = updated.listing?.cropName || 'Crop';
   notifyDeliveryUpdate(notifyUserId, cropName, status, transactionId).catch(() => {});
 
-  // Confirmed means released (above), so the seller is told what they are due.
+  // Confirmed means released (above), so the seller is told what they are due:
+  // the same figure the settlement breakdown shows, worked out by the same
+  // function from the rows as they are now. The release fixed it, because a
+  // carrier can no longer be booked (logistics.service). Null when their share
+  // of delivery was never priced, since a figure without it would be too high.
   if (status === 'CONFIRMED') {
-    // Freight comes out too. This used to quote total minus platform fee while
-    // the settlement breakdown on screen already subtracted transport as well,
-    // so the seller was told two different numbers for the same payout and the
-    // one they saw first was the smaller, correct one.
-    const freight = await prisma.shipment.findUnique({
-      where: { transactionId },
-      select: { transportCost: true },
+    const released = await prisma.transaction.findUniqueOrThrow({
+      where: { id: transactionId },
+      include: { shipment: { select: { transportCost: true } } },
     });
-    notifyPaymentReleased(
-      transaction.farmerId,
-      sellerNetAmount(
-        transaction.totalAmount,
-        transaction.platformFeeAmount,
-        freight?.transportCost ?? transaction.freightQuote,
-        transaction.freightPaidBy,
-      ),
-      transaction.currency, transactionId
-    ).catch(() => {});
+    const priced = freightSummary(released).sellerReceives
+      ?? (released.freightPaidBy === 'BUYER'
+        ? sellerNetAmount(released.totalAmount, released.platformFeeAmount, null, 'BUYER')
+        : null);
+    notifyPaymentReleased(transaction.farmerId, priced, transaction.currency, transactionId).catch(() => {});
   }
 
   return updated;
@@ -556,7 +556,23 @@ export async function refundTransaction(transactionId: string) {
     },
   });
 
+  notifyRefundApproved(
+    updated.buyerId, updated.listing.cropName, buyerPaid(updated), updated.currency, updated.id,
+  ).catch(() => {});
+
   return updated;
+}
+
+/**
+ * What the buyer paid for this deal, which is what a refund owes them: the
+ * goods plus their share of delivery. A household lot is its goods alone,
+ * because its fees belong to the shop order and are owed back once, when every
+ * lot in it is refunded.
+ */
+export function buyerPaid(tx: {
+  totalAmount: number; freightPaidBy: string; freightQuote: number | null; retailOrderId: string | null;
+}): number {
+  return tx.retailOrderId ? tx.totalAmount : buyerPayable(tx);
 }
 
 // =============================================================================

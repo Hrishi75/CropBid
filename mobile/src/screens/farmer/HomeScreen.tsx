@@ -102,7 +102,7 @@ export default function FarmerHomeScreen() {
                 </View>
                 <View style={styles.benchRow}>
                   <IconArrow size={11} stroke={design.leaf} />
-                  <Mono style={styles.benchText}> {stats?.released ?? 0} paid out</Mono>
+                  <Mono style={styles.benchText}> {stats?.released ?? 0} delivered</Mono>
                 </View>
               </View>
               <View style={styles.statsRow}>

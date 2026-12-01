@@ -18,6 +18,7 @@ vi.mock('./notification.service', () => ({ createNotification: vi.fn(() => Promi
 vi.mock('./notification.helpers', () => ({
   notifyDeliveryUpdate: vi.fn(() => Promise.resolve()),
   notifyPaymentReleased: vi.fn(() => Promise.resolve()),
+  notifyRefundApproved: vi.fn(() => Promise.resolve()),
 }));
 
 import { prisma } from '../lib/prisma';

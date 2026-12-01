@@ -17,6 +17,9 @@
 //   4. An order that another payment already paid is not paid twice: that share
 //      is recorded as owed back, and the admins are told.
 //   5. Trade deals (no shop order) pay exactly as they always did.
+//
+// What a capture does to real rows (captured or not, wrong amounts, second
+// payments, top-ups, races) is paymentCapture.test.ts, on a real Postgres.
 // =============================================================================
 
 import crypto from 'crypto';
@@ -27,15 +30,18 @@ vi.mock('../config', () => ({
 }));
 
 // hoisted, because vi.mock is lifted above every const in this file.
-const { orders, tx } = vi.hoisted(() => ({
+const { orders, payments, tx } = vi.hoisted(() => ({
   orders: { create: vi.fn() },
+  payments: { fetch: vi.fn() },
   // The interactive-transaction client both opening and capturing run against.
   // Opening one is a transaction too, because looking for an open payment and
   // creating one has to be atomic (see the lock test below).
   tx: {
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
+    paymentCapture: { findUnique: vi.fn(), createMany: vi.fn() },
     retailPayment: {
-      findMany: vi.fn(), create: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn(),
+      findMany: vi.fn(), create: vi.fn(), update: vi.fn(), findUniqueOrThrow: vi.fn(),
     },
     retailOrder: { updateMany: vi.fn() },
     transaction: { updateMany: vi.fn() },
@@ -44,7 +50,7 @@ const { orders, tx } = vi.hoisted(() => ({
 }));
 
 vi.mock('razorpay', () => ({
-  default: class { orders = orders; },
+  default: class { orders = orders; payments = payments; },
 }));
 
 vi.mock('../lib/prisma', () => ({
@@ -52,12 +58,14 @@ vi.mock('../lib/prisma', () => ({
     transaction: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
     retailOrder: { findMany: vi.fn() },
     retailPayment: { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() },
+    paymentCapture: { findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
 
 vi.mock('./notification.helpers', () => ({
   notifyAdminsRetailOverpaid: vi.fn(() => Promise.resolve()),
+  notifyAdminsPaymentIssue: vi.fn(() => Promise.resolve()),
   notifySellersMissingPayoutDetails: vi.fn(() => Promise.resolve()),
 }));
 
@@ -122,7 +130,16 @@ beforeEach(() => {
   paymentFindOrThrow.mockResolvedValue(BASKET_PAYMENT);
   tx.$executeRaw.mockResolvedValue(1);
   tx.auditLog.create.mockResolvedValue({});
-  tx.retailPayment.updateMany.mockResolvedValue({ count: 1 });
+  tx.$queryRaw.mockResolvedValue([]);
+  // Razorpay's answer: captured, for the basket's ₹334, in paise.
+  payments.fetch.mockImplementation(async (id: string) => ({
+    id, order_id: 'order_rzp_1', status: 'captured', amount: 33400, currency: 'INR',
+  }));
+  // Not recorded yet, and this report records it.
+  mock(prisma.paymentCapture.findUnique).mockResolvedValue(null);
+  tx.paymentCapture.findUnique.mockResolvedValue(null);
+  tx.paymentCapture.createMany.mockResolvedValue({ count: 1 });
+  tx.retailPayment.update.mockResolvedValue({});
   tx.retailPayment.findUniqueOrThrow.mockResolvedValue(BASKET_PAYMENT);
   tx.retailOrder.updateMany.mockResolvedValue({ count: 1 });
   tx.transaction.updateMany.mockResolvedValue({ count: 1 });
@@ -264,8 +281,8 @@ describe('capturing a basket payment', () => {
     const result = await verifyPayment(SHOPPER, 'order_rzp_1', 'pay_1', sign('order_rzp_1', 'pay_1'));
 
     expect(result.kind).toBe('retailPayment');
-    expect(tx.retailPayment.updateMany).toHaveBeenCalledWith({
-      where: { id: 'pay-basket', paidAt: null },
+    expect(tx.retailPayment.update).toHaveBeenCalledWith({
+      where: { id: 'pay-basket' },
       data: expect.objectContaining({ razorpayPaymentId: 'pay_1' }),
     });
     for (const id of ['order-a', 'order-b']) {
@@ -287,9 +304,9 @@ describe('capturing a basket payment', () => {
   });
 
   // The callback and the webhook both arrive. The second finds the payment
-  // already stamped and touches nothing.
+  // already recorded and touches nothing.
   it('does nothing the second time it is reported', async () => {
-    tx.retailPayment.updateMany.mockResolvedValue({ count: 0 });
+    tx.paymentCapture.findUnique.mockResolvedValue({ issue: null, issueAmountPaise: null, amountPaise: 33400n });
 
     await verifyPayment(SHOPPER, 'order_rzp_1', 'pay_1', sign('order_rzp_1', 'pay_1'));
 
@@ -351,13 +368,13 @@ describe('capturing a basket payment', () => {
   it('is recorded from the webhook too', async () => {
     const body = Buffer.from(JSON.stringify({
       event: 'payment.captured',
-      payload: { payment: { entity: { id: 'pay_1', order_id: 'order_rzp_1' } } },
+      payload: { payment: { entity: { id: 'pay_1', order_id: 'order_rzp_1', amount: 33400, currency: 'INR', status: 'captured' } } },
     }));
     const signature = crypto.createHmac('sha256', 'hook_secret').update(body).digest('hex');
 
     await handleWebhook(body, signature);
 
-    expect(paymentFindUnique).toHaveBeenCalledWith({ where: { razorpayOrderId: 'order_rzp_1' } });
+    expect(paymentFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { razorpayOrderId: 'order_rzp_1' } }));
     expect(tx.transaction.updateMany).toHaveBeenCalledTimes(2);
   });
 });
@@ -374,6 +391,21 @@ describe('a trade deal with no shop order', () => {
     expect(orders.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 500000 }));
     expect(answer).toMatchObject({ transactionId: 'tx-1' });
     expect(ordersFindMany).not.toHaveBeenCalled();
+  });
+
+  // Razorpay refuses a receipt it has seen. With the deal's id as the receipt,
+  // an order it made and we failed to store blocked every retry for good.
+  it('asks for each order with a receipt it has not used before', async () => {
+    txFindUnique.mockResolvedValue({ ...RETAIL_LOT, retailOrderId: null, totalAmount: 5000, freightPaidBy: 'FARMER', freightQuote: null });
+    txUpdateMany.mockResolvedValue({ count: 1 });
+
+    await createOrder('tx-1', SHOPPER);
+    await createOrder('tx-1', SHOPPER);
+
+    const receipts = orders.create.mock.calls.map(([o]) => o.receipt as string);
+    expect(new Set(receipts).size).toBe(2);
+    for (const receipt of receipts) expect(receipt).toMatch(/^[0-9a-f]{32}$/);
+    expect(orders.create).toHaveBeenCalledWith(expect.objectContaining({ notes: expect.objectContaining({ transactionId: 'tx-1' }) }));
   });
 
   // Delivery terms (utils/freight.ts): a buyer with a share pays it together

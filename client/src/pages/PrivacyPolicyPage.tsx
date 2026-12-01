@@ -26,7 +26,7 @@ import { isEmbedded } from '../utils/embedded';
 import { SignInLink } from '../components/auth/SignInLink';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '26 November 2026';
+const UPDATED = '2 December 2026';
 const CONTACT = 'info@cropbid.in';
 
 function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
@@ -374,12 +374,19 @@ export function PrivacyPolicyPage() {
 
         <Section title="Deleting your account">
           <p>
-            You can delete your account from Settings. If you have no settled trades, your
-            account and its data are deleted outright.
+            You can delete your account from Settings. If you have no settled trades and no
+            payment records we must keep, your account and its data are deleted outright.
+          </p>
+          <p>
+            You cannot delete it while a deal is unpaid or its money is held, while we may still
+            owe you for a finished sale, while there are credits in your wallet, or while a
+            supply contract is proposed or running. For money we owe you or credits in your
+            wallet, write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> and we will settle it.
           </p>
           <p>
             If you do have settled trades, we cannot erase the record of a completed
-            transaction the other party is also entitled to. In that case we anonymise your
+            transaction the other party is also entitled to, and we must keep records of
+            payments we received. In either case we anonymise your
             account instead: your name, phone number, location, profile photo and bank details
             are removed, your login is permanently disabled, and the transaction survives with
             no personal details attached. Uploaded images that are no longer referenced are

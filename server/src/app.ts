@@ -21,7 +21,7 @@ import { sentryEnabled } from './instrument';
 import path from 'path';
 import { config } from './config';
 import { errorHandler } from './middleware/errorHandler';
-import { apiLimiter, authLimiter } from './middleware/rateLimiter';
+import { apiLimiter, authLimiter, webhookLimiter } from './middleware/rateLimiter';
 import authRoutes from './routes/auth.routes';
 import listingRoutes from './routes/listing.routes';
 import browseRoutes from './routes/browse.routes';
@@ -85,13 +85,14 @@ app.use(cors({
   credentials: true,
 }));
 
-// Global API rate limiter — 100 req/min per IP
-app.use('/api', apiLimiter);
-
 // Razorpay webhook — MUST run before express.json so we keep the RAW body for
 // HMAC signature verification. express.raw sets req._body, so the global
 // express.json below skips re-parsing this route. No auth: the signature is the auth.
-app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), paymentController.webhook);
+// Also before apiLimiter, because it has a limit of its own (webhookLimiter).
+app.post('/api/payments/webhook', webhookLimiter, express.raw({ type: 'application/json' }), paymentController.webhook);
+
+// Global API rate limiter — 100 req/min per IP
+app.use('/api', apiLimiter);
 
 // Parse JSON request bodies
 app.use(express.json({ limit: '10mb' }));

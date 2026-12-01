@@ -7,6 +7,7 @@ import { authenticate } from '../middleware/auth';
 import { requireRole } from '../middleware/roleGuard';
 import * as adminController from '../controllers/admin.controller';
 import * as creditController from '../controllers/credit.controller';
+import * as moneyController from '../controllers/money.controller';
 import * as incidentController from '../controllers/incident.controller';
 import * as careerController from '../controllers/career.controller';
 
@@ -48,6 +49,16 @@ router.post('/purge-demo-data', adminController.purgeDemoData);
 
 // GET /api/admin/attention — Ops triage queue (deals with no freight booked)
 router.get('/attention', adminController.getAttentionItems);
+
+// GET  /api/admin/money/issues                        : captured payments a person has to look at
+// POST /api/admin/money/issues/:id/resolve            : record what was done (audited)
+// GET  /api/admin/money/sellers                       : released deals with no seller payment recorded
+// POST /api/admin/money/sellers/:transactionId/payment: record one (audited)
+// None of these move money.
+router.get('/money/issues', moneyController.listIssues);
+router.post('/money/issues/:id/resolve', moneyController.resolveIssue);
+router.get('/money/sellers', moneyController.listSellers);
+router.post('/money/sellers/:transactionId/payment', moneyController.recordSellerPayment);
 
 // GET /api/admin/transactions — Transaction oversight
 router.get('/transactions', adminController.getAllTransactions);

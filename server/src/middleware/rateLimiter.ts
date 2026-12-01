@@ -68,6 +68,18 @@ export const apiLimiter = rateLimit({
   message: { error: true, message: 'Too many requests, please try again later' },
 });
 
+// The payment provider's webhook, on its own budget. Every event comes from a
+// handful of the provider's addresses, so on apiLimiter's 100 a minute a burst
+// of payments (or of retries after a deploy) was refused as abuse. Still
+// capped: each request costs a signature check before we know who sent it.
+export const webhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: true, message: 'Too many requests, please try again later' },
+});
+
 // Voice note limiter — every request past this one costs money.
 //
 // The global apiLimiter's 100/min is an anti-abuse ceiling for cheap endpoints;

@@ -346,7 +346,9 @@ export function ShipmentTracking() {
                 TransactionDetail's settlement breakdown. */}
             <p className="cb-small" style={{ margin: 0 }}>
               CropBid booked this delivery, so it is ours to answer for.{' '}
-              {shipment.paidBy === 'BUYER'
+              {shipment.isShopOrder
+                ? 'The seller does not pay for it.'
+                : shipment.paidBy === 'BUYER'
                 ? 'The buyer pays the freight charge.'
                 : shipment.paidBy === 'SPLIT'
                   ? 'The freight charge is split 50/50 between buyer and seller.'

@@ -20,6 +20,8 @@ import { generateTokens, isTokenExpiredError, verifyRefreshToken } from '../util
 import { generateResetToken, hashResetToken, resetTokenExpiry } from '../utils/resetToken';
 import { hashRefreshToken, refreshTokenMatches } from '../utils/refreshToken';
 import { ApiError } from '../utils/ApiError';
+import { deletedAccountEmail } from '../utils/deletedAccount';
+import { SELLER_UNPAID } from '../utils/sellerUnpaid';
 import { assertConsentNotRefused, consentFields, CONSENT_REQUIRED_MESSAGE } from '../utils/consent';
 import { recordFailedSignIn } from './securityAlert.service';
 import { maskPayoutDetails, maskUserPayoutDetails, parsePayoutDetails, sealPayoutColumns } from './payoutDetails';
@@ -944,7 +946,10 @@ export async function changePassword(
 // reasoning as changePassword).
 //
 // Deletion is refused while any deal still has money in flight (awaiting
-// payment / escrow): the counterparty's deal must settle or refund first.
+// payment / escrow): the counterparty's deal must settle or refund first. It is
+// refused for a seller with a released deal nobody has recorded paying, too:
+// we still owe them, and deleting the account erases where to send it. An admin
+// recording that payment, or that nothing was owed (Admin, Money), clears it.
 //
 // Transactions are immutable financial records whose listing/bid/farmer/buyer
 // FKs deliberately do NOT cascade, so there are two shapes:
@@ -963,6 +968,21 @@ export async function changePassword(
 // Either way, untransacted listings and bids go first — they cascade the
 // bids/negotiations hanging off them, which also frees the agent config's
 // negotiation references so it can cascade (or be safely switched off).
+function sellerStillDue() {
+  return new ApiError(
+    409,
+    'We may still owe you for a finished sale. Write to info@cropbid.in to have it settled, then delete your account.',
+    'SELLER_PAYMENT_DUE',
+  );
+}
+
+function dealsInFlight() {
+  return new ApiError(
+    409,
+    'You have deals with money still in escrow. Settle or refund them first, then delete your account.',
+  );
+}
+
 function walletNotEmpty(balance: number) {
   return new ApiError(
     409,
@@ -1013,18 +1033,12 @@ export async function deleteAccount(userId: string, password: string) {
     );
   }
 
-  const openDeals = await prisma.transaction.count({
-    where: {
-      OR: [{ farmerId: userId }, { buyerId: userId }],
-      paymentStatus: { in: ['AWAITING_PAYMENT', 'ESCROW'] },
-    },
-  });
-  if (openDeals > 0) {
-    throw new ApiError(
-      409,
-      'You have deals with money still in escrow. Settle or refund them first, then delete your account.',
-    );
-  }
+  const inFlight: Prisma.TransactionWhereInput = {
+    OR: [{ farmerId: userId }, { buyerId: userId }],
+    paymentStatus: { in: ['AWAITING_PAYMENT', 'ESCROW'] },
+  };
+  const stillDue: Prisma.TransactionWhereInput = { farmerId: userId, ...SELLER_UNPAID };
+  if ((await prisma.transaction.count({ where: inFlight })) > 0) throw dealsInFlight();
 
   const settledDeals = await prisma.transaction.count({
     where: { OR: [{ farmerId: userId }, { buyerId: userId }] },
@@ -1034,6 +1048,7 @@ export async function deleteAccount(userId: string, password: string) {
   // keep, so it sends the account down the anonymising path instead.
   const walletHistory = await prisma.walletEntry.count({ where: { wallet: { userId } } });
   const mustKeepRecordsBefore = settledDeals > 0 || walletHistory > 0;
+  if ((await prisma.transaction.count({ where: stillDue })) > 0) throw sellerStillDue();
 
   // Credits still in the wallet are their money. Anonymising would leave it
   // there with no way left to sign in and spend it, and returning it is a
@@ -1067,12 +1082,19 @@ export async function deleteAccount(userId: string, password: string) {
     const [locked] = await tx.$queryRaw<{ balance: number }[]>`
       SELECT balance FROM "Wallet" WHERE "userId" = ${userId} FOR UPDATE`;
     if (locked && locked.balance > 0) throw walletNotEmpty(locked.balance);
+    // Both again under the locks. A deal moves from unpaid, to paid, to
+    // released and owed, and every one of those stops the delete, so one moving
+    // while we look is still caught. A new deal waits on the account's lock.
+    if ((await tx.transaction.count({ where: inFlight })) > 0) throw dealsInFlight();
+    if ((await tx.transaction.count({ where: stillDue })) > 0) throw sellerStillDue();
     // Read again under both locks: a wallet or deal that appeared since the
     // counts above must send the account down the anonymising path, or the
     // hard delete would cascade away the record of money paid in.
     const mustKeepRecords =
       mustKeepRecordsBefore ||
       (await tx.walletEntry.count({ where: { wallet: { userId } } })) > 0 ||
+      // A top-up recorded but not credited is money they paid us all the same.
+      (await tx.paymentCapture.count({ where: { wallet: { userId } } })) > 0 ||
       (await tx.transaction.count({ where: { OR: [{ farmerId: userId }, { buyerId: userId }] } })) > 0;
 
     if (user.farmerProfile) {
@@ -1205,7 +1227,7 @@ export async function deleteAccount(userId: string, password: string) {
         where: { id: userId },
         data: {
           name: 'Deleted account',
-          email: `deleted-${userId}@cropbid.invalid`,
+          email: deletedAccountEmail(userId),
           password: scrambledPassword,
           phone: null,
           location: null,
