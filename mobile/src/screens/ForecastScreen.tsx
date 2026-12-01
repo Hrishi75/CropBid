@@ -8,15 +8,22 @@
 // that produced the numbers plus what the forecast means for a farmer and for
 // a buyer. The model is deterministic and explainable; this screen's job is
 // to show its work, never to oversell it. Prices are ₹-native (India feed).
+//
+// A guest sees the first few crops and is asked to log in for the rest. The
+// server sets that limit and never sends a guest the others.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Mono } from '../components/buyerKit';
+import { LoginSheet } from '../components/LoginSheet';
 import { PressScale, Pulse, glide } from '../components/motion';
 import { colors, design, font } from '../theme';
 import { money, unitLabel } from '../lib/format';
+import { forgetForecast, rememberForecast } from '../lib/resumeAfterLogin';
 
 // --- data shapes (mirror server/src/services/prediction.service.ts) ---
 
@@ -45,6 +52,10 @@ interface ForecastBoard {
   generatedAt: string;
   horizonDays: number;
   live: boolean;
+  /** Crops forecast, however many are in `predictions`. */
+  total: number;
+  /** A guest's preview: the rest needs a login. */
+  locked: boolean;
   predictions: Prediction[];
 }
 
@@ -135,6 +146,16 @@ function PredictionCard({ p, open, onToggle }: { p: Prediction; open: boolean; o
 // a body, not a standalone route.
 export function ForecastBody() {
   const { t } = useTranslation();
+  const nav = useNavigation<any>();
+  const { user } = useAuth();
+  const [loginOpen, setLoginOpen] = useState(false);
+  // Back here, or gone from here, without having signed in: the return is
+  // dropped, or a login started later from Home would open the forecast. Both
+  // are needed, because the iOS back button's menu can skip this screen. A
+  // successful login is neither: it replaces the whole navigator, with no
+  // focus or removal in this one, so the return survives for RootNavigator.
+  useFocusEffect(useCallback(() => { forgetForecast(); }, []));
+  useEffect(() => nav.addListener('beforeRemove', forgetForecast), [nav]);
   const [board, setBoard] = useState<ForecastBoard | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -156,7 +177,9 @@ export function ForecastBody() {
     return board.predictions.filter((p) => p.label.toLowerCase().includes(q) || p.commodity.toLowerCase().includes(q));
   }, [board, query]);
 
-  const counts = board
+  // Not over a preview: five crops would read as the whole market's direction.
+  const locked = Boolean(board?.locked);
+  const counts = board && !locked
     ? {
         rise: shown.filter((p) => p.outlook.direction === 'rise').length,
         ease: shown.filter((p) => p.outlook.direction === 'ease').length,
@@ -190,7 +213,9 @@ export function ForecastBody() {
           {board?.live ? <Pulse style={styles.liveDot} /> : null}
           <Mono style={styles.srcText}>
             {board
-              ? `${board.live ? 'LIVE' : 'REFERENCE'} · ${t('next 7 days').toUpperCase()} · ${board.date} · ${t(board.predictions.length === 1 ? '{{n}} CROP' : '{{n}} CROPS', { n: board.predictions.length })}`
+              ? `${board.live ? 'LIVE' : 'REFERENCE'} · ${t('next 7 days').toUpperCase()} · ${board.date} · ${locked
+                ? t('{{shown}} OF {{n}} CROPS', { shown: board.predictions.length, n: board.total })
+                : t(board.predictions.length === 1 ? '{{n}} CROP' : '{{n}} CROPS', { n: board.predictions.length })}`
               : 'PREDICTION ENGINE'}
           </Mono>
         </View>
@@ -204,7 +229,8 @@ export function ForecastBody() {
           </View>
         )}
 
-        {board && query.trim() !== '' && shown.length === 0 && (
+        {/* Not said over a preview: the crop may well be in the rest of the list. */}
+        {board && !locked && query.trim() !== '' && shown.length === 0 && (
           <Text style={styles.note}>{t('Nothing matches “{{q}}” today.', { q: query.trim() })}</Text>
         )}
 
@@ -234,12 +260,48 @@ export function ForecastBody() {
           );
         })}
 
+        {board && locked && !user && (
+          <View style={styles.gate}>
+            <Text style={styles.gateTitle}>
+              {query.trim() !== '' && shown.length === 0
+                ? t('Log in to search all {{n}} crops for “{{q}}”', { n: board.total, q: query.trim() })
+                : t('Log in to see all {{n}} crops', { n: board.total })}
+            </Text>
+            <Text style={styles.gateText}>
+              {t('These {{n}} are a preview. An account is free, and it shows you the forecast for every crop, with the reasons behind it.', { n: board.predictions.length })}
+            </Text>
+            <PressScale
+              onPress={() => { rememberForecast(); setLoginOpen(true); }}
+              scaleTo={0.97}
+              cardStyle={styles.gateBtn}
+            >
+              <Text style={styles.gateBtnText}>{t('Log in')}</Text>
+            </PressScale>
+            <PressScale
+              onPress={() => { rememberForecast(); nav.navigate('Signup'); }}
+              scaleTo={0.97}
+              cardStyle={styles.gateBtnQuiet}
+            >
+              <Text style={styles.gateBtnQuietText}>{t('Create an account')}</Text>
+            </PressScale>
+          </View>
+        )}
+
         {board && (
           <Text style={styles.foot}>
             {t("The forecast is a deterministic model over the Government of India's Agmarknet feed, plus, for most of the 30 board crops, the Indian harvest calendar and live CropBid activity. An explainable estimate to negotiate around, not a guarantee.")}
           </Text>
         )}
       </ScrollView>
+
+      <LoginSheet
+        item={null}
+        visible={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onDismiss={forgetForecast}
+        onForgot={() => nav.navigate('ForgotPassword')}
+        onSignup={() => nav.navigate('Signup')}
+      />
     </View>
   );
 }
@@ -314,6 +376,21 @@ const styles = StyleSheet.create({
   advice: { marginTop: 10, backgroundColor: design.paper2, borderRadius: 10, padding: 11 },
   adviceWho: { fontSize: 9, letterSpacing: 0.6, color: design.ink3 },
   adviceText: { fontFamily: font.sans, fontSize: 12.5, lineHeight: 18, color: design.ink, marginTop: 3 },
+
+  gate: {
+    marginHorizontal: 16, marginTop: 18,
+    backgroundColor: design.paper, borderWidth: 1, borderColor: design.line, borderRadius: 16,
+    padding: 16,
+  },
+  gateTitle: { fontFamily: font.sansSemi, fontSize: 17, letterSpacing: -0.3, color: design.ink },
+  gateText: { fontFamily: font.sans, fontSize: 13, lineHeight: 19, color: design.ink2, marginTop: 5, marginBottom: 14 },
+  gateBtn: { backgroundColor: colors.forest, borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
+  gateBtnText: { fontFamily: font.sansSemi, fontSize: 15, color: colors.surface },
+  gateBtnQuiet: {
+    marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: design.line,
+    paddingVertical: 12, alignItems: 'center',
+  },
+  gateBtnQuietText: { fontFamily: font.sansSemi, fontSize: 15, color: colors.forest },
 
   note: { fontFamily: font.sans, fontSize: 12.5, color: design.ink3, paddingHorizontal: 16, paddingVertical: 12 },
   foot: {

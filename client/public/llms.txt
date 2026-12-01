@@ -41,7 +41,7 @@ Trust scores build with every completed deal.
 
 - [Home / marketplace](https://cropbid.in/): browse crops for sale, current prices, how to start
 - [Today's mandi rates](https://cropbid.in/rates): live government APMC rates by crop and mandi
-- [Crop price forecast](https://cropbid.in/forecast): where mandi prices are trending, crop by crop
+- [Crop price forecast](https://cropbid.in/forecast): where mandi prices are heading; a few crops are open to all, and every crop with a free account
 - [Government schemes](https://cropbid.in/schemes): central and state farming schemes, eligibility and how to apply
 - [Farm equipment](https://cropbid.in/equipment): machinery to buy outright or hire for the season
 - [How it works](https://cropbid.in/how-it-works): the full deal flow — listing, bidding, escrow, delivery

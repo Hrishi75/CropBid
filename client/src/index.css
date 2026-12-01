@@ -1765,6 +1765,15 @@ html[lang="mr"] .rp :is(.cb-eyebrow, .cb-chip, .rp-source, .rp-src) { letter-spa
   background: var(--cb-paper); border: 1px dashed var(--cb-line);
   border-radius: 12px; font-size: 13.5px; color: var(--cb-ink-2);
 }
+/* What a guest is invited to do at the end of the rates and the forecast. */
+.rp-cta {
+  margin-top: 32px; padding: 22px 24px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 18px 28px; flex-wrap: wrap;
+  background: var(--cb-paper); border: 1px solid var(--cb-line); border-radius: 16px;
+}
+.rp-cta p { margin-top: 6px; max-width: 56ch; color: var(--cb-ink-2); }
+.rp-cta-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .rp-table-wrap {
   margin-top: 14px; background: var(--cb-paper);
   border: 1px solid var(--cb-line); border-radius: 14px; overflow: hidden;

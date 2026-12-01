@@ -23,6 +23,8 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Link } from 'react-router-dom';
 import api from '../lib/axios';
+import { useAuth } from '../context/AuthContext';
+import { useAuthModal } from '../context/AuthModalContext';
 import { useRatesHeading } from '../utils/ratesDate';
 import { ArcMark, ArrowIcon, CBFooter } from './landing/shared';
 import { SignInLink } from '../components/auth/SignInLink';
@@ -481,6 +483,8 @@ function MandiModal({ crop, state, onClose }: { crop: LiveRate; state: string; o
 export function RatesPage() {
   const { t, i18n } = useTranslation();
   const cropName = useCropName();
+  const { user, loading } = useAuth();
+  const { openAuth } = useAuthModal();
   const [board, setBoard] = useState<AllRates | null>(null);
   const heading = useRatesHeading(board);
   const [failed, setFailed] = useState(false);
@@ -670,6 +674,30 @@ export function RatesPage() {
             </section>
           );
         })}
+
+        {/* The rates need no account. This only invites a guest to sell, by the
+            same route as the homepage's sell banner: sign-up makes a shopper,
+            so it has to end at the partner page, where selling is applied for. */}
+        {board && !loading && !user && (
+          <section className="rp-cta">
+            <div>
+              <h2 className="rp-cat-title">{t('Have a crop to sell?')}</h2>
+              <p className="cb-body">
+                {t('Joining CropBid is free. Create an account, then apply to sell. We review every application.')}
+              </p>
+            </div>
+            <div className="rp-cta-actions">
+              <button
+                type="button"
+                className="cb-btn cb-btn-primary"
+                onClick={() => openAuth({ startWith: 'signup', redirectTo: '/partner#sell' })}
+              >
+                {t('Sign up to sell')}
+                <ArrowIcon />
+              </button>
+            </div>
+          </section>
+        )}
 
         {selectedRate && <MandiModal crop={selectedRate} state={state} onClose={closeMandis} />}
 

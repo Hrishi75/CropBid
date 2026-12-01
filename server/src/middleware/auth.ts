@@ -123,6 +123,15 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
   })().then(() => next(), next);
 }
 
+// For a public route that shows more to someone signed in. No token is a guest
+// and goes straight through. A token that IS sent is held to every rule above,
+// so an expired one is a 401 and the client refreshes and asks again, rather
+// than a signed-in person quietly getting the guest's answer.
+export function authenticateIfPresent(req: Request, res: Response, next: NextFunction): void {
+  if (!req.headers.authorization) return next();
+  authenticate(req, res, next);
+}
+
 // AN ADMIN TOKEN IS CHECKED AGAINST THE ROW, HERE AND NOT IN requireRole.
 // The role in an access token is what it was when the token was minted, so an
 // admin demoted or suspended a minute ago would otherwise keep admin powers for

@@ -90,7 +90,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/forecast',
     title: 'Crop Price Forecast: Where Mandi Rates Go Next',
     description:
-      'See which way mandi prices are trending before you sell. Crop-by-crop price forecasts built on live government rate data from across India.',
+      'See which way mandi prices are heading before you sell. The top forecasts are open to all; log in free to see every crop.',
     priority: '0.8',
     changefreq: 'daily',
   },

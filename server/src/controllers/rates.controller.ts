@@ -1,7 +1,8 @@
 // =============================================================================
 // Rates Controller — HTTP Layer
 // =============================================================================
-// Public (no auth) live mandi rates for the storefront:
+// Public (no auth) live mandi rates for the storefront. The forecast is the
+// exception, see getPredictions:
 //   GET /api/rates/board        → today's rates for the curated crop board
 //   GET /api/rates/all?state=   → every commodity the feed reported (/rates)
 //   GET /api/rates?crop=&state=&market=  → single-crop anchor (fallback chain)
@@ -49,12 +50,16 @@ export async function getAll(req: Request, res: Response, next: NextFunction) {
 
 // GET /api/rates/predictions — demand & supply forecast for every commodity on /rates.
 // Deterministic model over today's feed + seasonality + platform activity;
-// see prediction.service.ts for the model and its weights.
+// see prediction.service.ts for the model and its weights. Signed in, that is
+// every crop; a guest gets the preview, and the rest never leaves the server.
+// Never cached: the same URL answers differently before and after a login, so
+// a kept copy would show the preview to someone who has just signed in, or the
+// full forecast to whoever uses the browser after they sign out.
 export async function getPredictions(req: Request, res: Response, next: NextFunction) {
   try {
-    const data = await predictionService.getForecastBoard();
-    cacheFor(res, data.live);
-    res.json(data);
+    const board = await predictionService.getForecastBoard();
+    res.set('Cache-Control', 'no-store');
+    res.json(req.user ? board : predictionService.forecastPreview(board));
   } catch (error) {
     next(error);
   }
