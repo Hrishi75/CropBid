@@ -11,10 +11,9 @@
 // fee is 2% on a settled deal rather than "low fees", and it does not claim
 // instant payouts, because settlement is still a manual bank transfer (§6).
 //
-// It also says the company is not incorporated yet, because it is not, and a
-// shopper handing over money is entitled to know who they are dealing with.
-// When incorporation lands, TermsPage's OPERATOR constant gets filled in and
-// this line should be updated in the same change.
+// It also names the registered company, because a shopper handing over money
+// is entitled to know who they are dealing with. The website's copy is
+// client/src/content/company.ts; change both together.
 // =============================================================================
 
 import React from 'react';
@@ -24,7 +23,13 @@ import { useTranslation } from 'react-i18next';
 import { Mono } from '../../components/buyerKit';
 import { Wordmark } from '../../components/marks';
 import { SUPPORT_EMAIL } from './HelpScreen';
+import { CROPBID_CONTACT_DISPLAY } from '../../lib/support';
 import { colors, design, font, radius, spacing } from '../../theme';
+
+const COMPANY = {
+  name: 'CROPBID PRIVATE LIMITED',
+  address: 'House No 806, Ward No 5, Pipri Meghe, Wardha, Maharashtra - 442001, India',
+} as const;
 
 export default function AboutScreen() {
   const insets = useSafeAreaInsets();
@@ -68,7 +73,14 @@ export default function AboutScreen() {
         <View style={styles.note}>
           <Mono style={styles.noteLabel}>{t('ABOUT THE COMPANY')}</Mono>
           <Text style={styles.noteText}>
-            {t('CropBid is not yet an incorporated company. Registration is in progress, and until it completes the terms name no registered entity, because naming one that does not exist would be worse than saying so. We operate from Pune, Maharashtra, under Indian law.')}
+            {t('CropBid is run by the company below and operates only in India, under Indian law.')}
+          </Text>
+          <Text style={styles.noteText}>
+            {[
+              COMPANY.name,
+              COMPANY.address,
+              CROPBID_CONTACT_DISPLAY,
+            ].join('\n')}
           </Text>
         </View>
 

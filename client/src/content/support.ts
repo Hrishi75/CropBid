@@ -9,7 +9,7 @@
 // =============================================================================
 
 export const CROPBID_CONTACT_PHONE = '6362953105';
-export const CROPBID_CONTACT_DISPLAY = '63629 53105';
+export const CROPBID_CONTACT_DISPLAY = '+91 63629 53105';
 export const CROPBID_TEL_HREF = `tel:+91${CROPBID_CONTACT_PHONE}`;
 
 /** A WhatsApp chat with CropBid, with an opening line typed in. */
