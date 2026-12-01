@@ -10,6 +10,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Building2, FileText, Mail, MapPin, Phone } from 'lucide-react';
 import { COMPANY } from '../../content/company';
 import { CROPBID_CONTACT_DISPLAY, CROPBID_TEL_HREF } from '../../content/support';
 
@@ -382,13 +383,14 @@ export function CBFooter() {
 
         {/* Company details belong on the homepage, and the footer is what puts
             them there. Names, numbers and the address stay as registered, so
-            they are not translated. */}
+            they are not translated. One detail to a line; the icons are
+            decoration, so screen readers skip them. */}
         <address className="cb-footer-company">
-          <span>{COMPANY.name}</span>
-          <span>CIN: {COMPANY.cin}</span>
-          <span>{COMPANY.address}</span>
-          <span><a href={CROPBID_TEL_HREF}>{CROPBID_CONTACT_DISPLAY}</a></span>
-          <span><a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a></span>
+          <span><Building2 aria-hidden="true" /><strong>{COMPANY.name}</strong></span>
+          <span><FileText aria-hidden="true" /><span>CIN: {COMPANY.cin}</span></span>
+          <span><MapPin aria-hidden="true" /><span>{COMPANY.address}</span></span>
+          <span><Phone aria-hidden="true" /><a href={CROPBID_TEL_HREF}>{CROPBID_CONTACT_DISPLAY}</a></span>
+          <span><Mail aria-hidden="true" /><a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a></span>
         </address>
 
         <div className="cb-footer-bottom">

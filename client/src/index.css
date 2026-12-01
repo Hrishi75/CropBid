@@ -696,10 +696,15 @@ body * {
 }
 .cb-landing .cb-footer-col li a:hover { color: #f4f1ea; }
 .cb-landing .cb-footer-company {
-  display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 18px;
-  font-style: normal; font-size: 12px; line-height: 1.6; color: rgba(244, 241, 234, 0.7);
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px;
+  font-style: normal; font-size: 13px; line-height: 1.5; color: rgba(244, 241, 234, 0.7);
 }
-.cb-landing .cb-footer-company a { color: inherit; }
+/* Top-aligned, so the pin stays beside the address's first line when it wraps. */
+.cb-landing .cb-footer-company > span { display: flex; align-items: flex-start; gap: 10px; }
+.cb-landing .cb-footer-company svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: #9bc97a; }
+.cb-landing .cb-footer-company strong { font-weight: 600; color: #f4f1ea; }
+.cb-landing .cb-footer-company a { color: inherit; text-decoration: none; transition: color 160ms ease; }
+.cb-landing .cb-footer-company a:hover { color: #f4f1ea; text-decoration: underline; }
 .cb-landing .cb-footer-bottom {
   border-top: 1px solid rgba(255,255,255,0.1); padding-top: 18px;
   display: flex; justify-content: space-between; align-items: center;
