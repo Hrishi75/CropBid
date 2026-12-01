@@ -245,7 +245,7 @@ const SELLER_KINDS: Array<[emoji: string, title: string, desc: string]> = [
 ];
 
 const PRICING: Array<[big: string, label: string, desc: string]> = [
-  ['Free', 'to join, list and browse', 'Applying, listing a crop, browsing the market, rates and the forecast all cost nothing. There is no signup fee.'],
+  ['Free', 'to join, list and browse', 'Applying, listing a crop, browsing the market, mandi rates and the forecast all cost nothing. The full forecast needs a free account. There is no signup fee.'],
   ['2%', 'only when a deal settles', 'One flat fee on completed deals. No subscriptions.'],
   ['100%', 'of the money in escrow', 'Held on-platform from payment until confirmed delivery. Nobody can run with it.'],
 ];
@@ -516,7 +516,7 @@ function Forecast() {
           )}
           <div className="hiw-cta-row">
             <Link to="/forecast" className="cb-btn cb-btn-ghost">
-              The full forecast — every crop, with the why
+              See the forecast, with the why
               <ArrowIcon />
             </Link>
           </div>

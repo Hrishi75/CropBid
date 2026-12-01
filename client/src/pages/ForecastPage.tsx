@@ -8,11 +8,17 @@
 // that produced the numbers plus what the forecast means for a farmer and for
 // a buyer. The model is deterministic and explainable; this page's job is to
 // show its work, never to oversell it. Prices are ₹-native (India feed).
+//
+// A guest sees the first few crops and is asked to log in for the rest. The
+// limit is the server's: the crops behind the login are not in the guest's
+// response at all, so there is nothing here to unhide.
 // =============================================================================
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/axios';
+import { useAuth } from '../context/AuthContext';
+import { useAuthModal } from '../context/AuthModalContext';
 import { ArcMark, ArrowIcon, CBFooter } from './landing/shared';
 
 // -----------------------------------------------------------------------------
@@ -44,6 +50,10 @@ interface ForecastBoard {
   generatedAt: string;
   horizonDays: number;
   live: boolean;
+  /** Crops forecast, however many are in `predictions`. */
+  total: number;
+  /** A guest's preview: the rest needs a login. */
+  locked: boolean;
   predictions: Prediction[];
 }
 
@@ -142,18 +152,35 @@ function PredictionCard({ p, open, onToggle }: { p: Prediction; open: boolean; o
 // -----------------------------------------------------------------------------
 
 export function ForecastPage() {
-  const [board, setBoard] = useState<ForecastBoard | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { user, loading } = useAuth();
+  const { openAuth } = useAuthModal();
+  const viewer = user?.id ?? null;
+  // The answer depends on who asked, so it is kept with who that was. The
+  // preview is fetched at once rather than after the session check, and stays
+  // up while the full list loads for someone signed in. A full list never
+  // outlives the session it was fetched in.
+  const [answer, setAnswer] = useState<{ viewer: string | null; board: ForecastBoard } | null>(null);
+  const [failedFor, setFailedFor] = useState<string | null | undefined>(undefined);
+  const board = answer && (answer.viewer === viewer || answer.board.locked) ? answer.board : null;
+  const failed = failedFor === viewer;
+  const locked = Boolean(board?.locked);
+  // A guest, and not just someone whose session is still being restored.
+  const askToLogIn = locked && !loading && !user;
+  const openLogin = (startWith: 'signin' | 'signup') => openAuth({
+    startWith,
+    redirectTo: '/forecast',
+    title: startWith === 'signin' ? 'Log in to see the full forecast' : 'Create a free account to see the full forecast',
+  });
   const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
     let on = true;
     api.get('/rates/predictions')
-      .then(({ data }) => { if (on) { setBoard(data); setFailed(false); } })
-      .catch(() => { if (on) setFailed(true); });
+      .then(({ data }) => { if (on) { setAnswer({ viewer, board: data }); setFailedFor(undefined); } })
+      .catch(() => { if (on) setFailedFor(viewer); });
     return () => { on = false; };
-  }, []);
+  }, [viewer]);
 
   // Same match as /rates: the label and the feed's own name, so "karela",
   // "bitter" and "Bitter gourd" all find it.
@@ -164,7 +191,8 @@ export function ForecastPage() {
   }, [board, query]);
 
   // Counted over what is on screen, so a search's tally matches its sections.
-  const counts = board
+  // Not over a preview: five crops would read as the whole market's direction.
+  const counts = board && !locked
     ? {
         rise: shown.filter((p) => p.outlook.direction === 'rise').length,
         ease: shown.filter((p) => p.outlook.direction === 'ease').length,
@@ -183,11 +211,15 @@ export function ForecastPage() {
         <nav className="rp-nav-links" aria-label="Primary">
           <Link to="/">Marketplace</Link>
           <Link to="/rates">Live rates</Link>
-          <Link to="/login" className="nav-signin">Sign in</Link>
-          <Link to="/signup" className="cb-btn cb-btn-primary">
-            Start trading
-            <ArrowIcon />
-          </Link>
+          {!user && (
+            <>
+              <button type="button" className="nav-signin" onClick={() => openLogin('signin')}>Sign in</button>
+              <Link to="/signup" className="cb-btn cb-btn-primary">
+                Start trading
+                <ArrowIcon />
+              </Link>
+            </>
+          )}
         </nav>
       </header>
 
@@ -202,7 +234,7 @@ export function ForecastPage() {
             <p className="cb-body rp-lede">
               A transparent model over today's live mandi data, price vs the usual band and
               how many mandis reported arrivals, for every crop in the day's mandi report
-              {board ? `, ${board.predictions.length} of them` : ''}. For most of the 30 crops
+              {board ? `, ${board.total} of them` : ''}. For most of the 30 crops
               on our rates board it also reads India's harvest calendar and live CropBid activity.
               Every number comes with its reasons: tap a crop to see the drivers.
             </p>
@@ -227,7 +259,8 @@ export function ForecastPage() {
           </div>
         </div>
 
-        {board && query.trim() && shown.length === 0 && (
+        {/* Not said over a preview: the crop may well be in the rest of the list. */}
+        {board && !locked && query.trim() && shown.length === 0 && (
           <div className="rp-detail-note">Nothing matches "{query.trim()}" today.</div>
         )}
 
@@ -258,6 +291,31 @@ export function ForecastPage() {
             </section>
           );
         })}
+
+        {askToLogIn && board && (
+          <section className="rp-cta">
+            <div>
+              <h2 className="rp-cat-title">
+                {query.trim() && shown.length === 0
+                  ? `Log in to search all ${board.total} crops for “${query.trim()}”`
+                  : `Log in to see all ${board.total} crops`}
+              </h2>
+              <p className="cb-body">
+                These {board.predictions.length} are a preview. An account is free, and it shows you the
+                forecast for every crop, with the reasons behind it.
+              </p>
+            </div>
+            <div className="rp-cta-actions">
+              <button type="button" className="cb-btn cb-btn-primary" onClick={() => openLogin('signin')}>
+                Log in
+                <ArrowIcon />
+              </button>
+              <button type="button" className="cb-btn cb-btn-ghost" onClick={() => openLogin('signup')}>
+                Create a free account
+              </button>
+            </div>
+          </section>
+        )}
 
         <p className="cb-small rp-foot">
           The forecast is a deterministic model over the Government of India's Agmarknet feed

@@ -78,6 +78,8 @@ export interface ForecastBoard {
   generatedAt: string;
   horizonDays: number;
   live: boolean;         // false = feed down, predictions run on reference prices
+  total: number;         // crops forecast, however many of them are below
+  locked: boolean;       // true = a guest's preview, the rest needs a login
   predictions: CropPrediction[];
 }
 
@@ -460,6 +462,20 @@ export async function getForecastBoard(): Promise<ForecastBoard> {
     generatedAt: new Date().toISOString(),
     horizonDays: HORIZON_DAYS,
     live: board.live,
+    total: predictions.length,
+    locked: false,
     predictions,
+  };
+}
+
+// What someone who is not signed in gets: the top of the list, which is the
+// well-reported crops expected to move most, whole and with their reasons.
+export const FORECAST_PREVIEW_CROPS = 5;
+
+export function forecastPreview(board: ForecastBoard): ForecastBoard {
+  return {
+    ...board,
+    locked: board.predictions.length > FORECAST_PREVIEW_CROPS,
+    predictions: board.predictions.slice(0, FORECAST_PREVIEW_CROPS),
   };
 }

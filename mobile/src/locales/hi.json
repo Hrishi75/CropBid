@@ -526,5 +526,9 @@
   "CropBid collects from each shop separately, so this becomes {{count}} orders, one per shop, paid for together in one payment and tracked on their own in Orders.": "CropBid हर दुकान से अलग से सामान लेता है, इसलिए यह {{count}} ऑर्डर बनेंगे, हर दुकान का एक, जिनका भुगतान एक साथ होगा और ऑर्डर में अलग-अलग दिखेंगे।",
   "You pay as soon as the order is placed. Money is held by CropBid and released to the seller only once you confirm the delivery arrived.": "ऑर्डर देते ही आप भुगतान करते हैं। पैसा CropBid के पास रहता है और डिलीवरी पहुँचने की आपकी पुष्टि के बाद ही विक्रेता को मिलता है।",
   "Enter a valid phone number": "सही फ़ोन नंबर डालें",
-  "CropBid uses this to deliver your order. Shops never see it.": "CropBid आपका ऑर्डर डिलीवर करने के लिए इसका इस्तेमाल करता है। दुकानें इसे कभी नहीं देखतीं।"
+  "CropBid uses this to deliver your order. Shops never see it.": "CropBid आपका ऑर्डर डिलीवर करने के लिए इसका इस्तेमाल करता है। दुकानें इसे कभी नहीं देखतीं।",
+  "Log in to see all {{n}} crops": "सभी {{n}} फसलें देखने के लिए लॉग इन करें",
+  "These {{n}} are a preview. An account is free, and it shows you the forecast for every crop, with the reasons behind it.": "ये {{n}} फसलें सिर्फ़ झलक हैं। खाता मुफ़्त है, और उसमें हर फसल का अनुमान कारणों के साथ दिखता है।",
+  "Log in to search all {{n}} crops for “{{q}}”": "सभी {{n}} फसलों में “{{q}}” खोजने के लिए लॉग इन करें",
+  "{{shown}} OF {{n}} CROPS": "{{n}} में से {{shown}} फसलें"
 }

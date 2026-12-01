@@ -17,7 +17,8 @@
 // bars are already full, and it is a place you go to, not a place you live.
 
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
+import { takeForecast } from '../lib/resumeAfterLogin';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useTranslation } from 'react-i18next';
@@ -638,7 +639,13 @@ function needsApplication(user: User): boolean {
 
 export default function RootNavigator() {
   const { user, loading } = useAuth();
+  const navRef = useNavigationContainerRef<any>();
   if (loading) return <Loading />;
+  // Runs once per tree. A guest who logged in from the forecast's preview goes
+  // back to it, over the new tree's own first screen so Back still works.
+  const onReady = () => {
+    if (user && takeForecast()) navRef.navigate('Rates', { tab: 'forecast' });
+  };
   // ONE KEY PER TREE, so switching trees starts a fresh history. The container
   // otherwise hands the old history to the new tree, which keeps any screen
   // whose name it also has: a buyer signed out on the Wallet screen landed on
@@ -649,7 +656,7 @@ export default function RootNavigator() {
         : isPendingPartner(user) ? 'pending'
           : user.role;
   return (
-    <NavigationContainer key={tree}>
+    <NavigationContainer key={tree} ref={navRef} onReady={onReady}>
       {!user ? (
         <GuestNavigator />
       ) : !user.phone ? (

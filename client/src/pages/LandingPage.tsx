@@ -898,6 +898,11 @@ function LiveRatesBoard({ board, pending, currency }: { board: RatesBoardData | 
 // rates board — no reveal animation on a section that starts as null).
 // -----------------------------------------------------------------------------
 
+// What a guest's preview holds (FORECAST_PREVIEW_CROPS on the server), and the
+// same for everyone, so the strip is not five pills or ten depending on whether
+// the session happened to be restored before it loaded.
+const FORECAST_PILLS = 5;
+
 interface StripPrediction {
   commodity: string;
   label: string;
@@ -934,10 +939,10 @@ function ForecastStrip() {
             <h2 className="cb-eyebrow">CropBid forecast · where prices go next</h2>
           </div>
           <span className="cb-mono st-rates-src">DEMAND &amp; SUPPLY MODEL · NEXT 7 DAYS</span>
-          <Link to="/forecast" className="st-seeall">full forecast, with the why <ArrowIcon size={12} /></Link>
+          <Link to="/forecast" className="st-seeall">see the forecast, with the why <ArrowIcon size={12} /></Link>
         </div>
         <div className="st-fc-track" aria-hidden="true">
-          {Array.from({ length: 10 }, (_, i) => (
+          {Array.from({ length: FORECAST_PILLS }, (_, i) => (
             <span key={i} className="st-fc-pill">
               <span className="st-sk">🌾 Tomato ▲ 0.0% / 7d</span>
             </span>
@@ -953,10 +958,10 @@ function ForecastStrip() {
           <h2 className="cb-eyebrow">CropBid forecast · where prices go next</h2>
         </div>
         <span className="cb-mono st-rates-src">DEMAND &amp; SUPPLY MODEL · NEXT 7 DAYS</span>
-        <Link to="/forecast" className="st-seeall">full forecast, with the why <ArrowIcon size={12} /></Link>
+        <Link to="/forecast" className="st-seeall">see the forecast, with the why <ArrowIcon size={12} /></Link>
       </div>
       <div className="st-fc-track">
-        {rows.slice(0, 10).map((p) => {
+        {rows.slice(0, FORECAST_PILLS).map((p) => {
           const dir = p.outlook.direction;
           const arrow = dir === 'rise' ? '▲' : dir === 'ease' ? '▼' : '▬';
           const move = dir === 'hold' ? 'steady' : `${p.outlook.pct7d > 0 ? '+' : ''}${p.outlook.pct7d.toFixed(1)}% / 7d`;
