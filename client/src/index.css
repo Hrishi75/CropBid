@@ -695,6 +695,11 @@ body * {
   transition: color 160ms ease;
 }
 .cb-landing .cb-footer-col li a:hover { color: #f4f1ea; }
+.cb-landing .cb-footer-company {
+  display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 18px;
+  font-style: normal; font-size: 12px; line-height: 1.6; color: rgba(244, 241, 234, 0.7);
+}
+.cb-landing .cb-footer-company a { color: inherit; }
 .cb-landing .cb-footer-bottom {
   border-top: 1px solid rgba(255,255,255,0.1); padding-top: 18px;
   display: flex; justify-content: space-between; align-items: center;

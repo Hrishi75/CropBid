@@ -13,12 +13,15 @@
 // (mobile/src/screens/profile/HelpScreen.tsx); change both together.
 // =============================================================================
 
+import { COMPANY } from './company';
+import { CROPBID_CONTACT_DISPLAY, CROPBID_TEL_HREF } from './support';
+
 export const GRIEVANCE_OFFICER = {
   name: 'Hrishikesh Borkar',
   designation: 'Grievance Officer',
-  email: 'hrishikesh.borkar@cropbid.in',
-  phoneDisplay: '+91 93070 98019',
-  phoneHref: 'tel:+919307098019',
+  email: COMPANY.email,
+  phoneDisplay: CROPBID_CONTACT_DISPLAY,
+  phoneHref: CROPBID_TEL_HREF,
   acknowledgeWithin: '24 hours',
   resolveWithin: '15 days',
 } as const;
