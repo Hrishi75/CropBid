@@ -12,9 +12,9 @@
 // A guest sees the first few crops and is asked to log in for the rest. The
 // server sets that limit and never sends a guest the others.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -149,6 +149,13 @@ export function ForecastBody() {
   const nav = useNavigation<any>();
   const { user } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
+  // Back here, or gone from here, without having signed in: the return is
+  // dropped, or a login started later from Home would open the forecast. Both
+  // are needed, because the iOS back button's menu can skip this screen. A
+  // successful login is neither: it replaces the whole navigator, with no
+  // focus or removal in this one, so the return survives for RootNavigator.
+  useFocusEffect(useCallback(() => { forgetForecast(); }, []));
+  useEffect(() => nav.addListener('beforeRemove', forgetForecast), [nav]);
   const [board, setBoard] = useState<ForecastBoard | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);

@@ -954,7 +954,7 @@ It used to ask the feed per crop and per state, and the day it was checked prope
 - **The forecast is never cached** (`no-store`), because a login changes what the same URL answers: a kept copy showed the preview after signing in, or the full list after signing out. The website also ties each full list to the account it was fetched for.
 - **Over a preview there is no rise/steady/ease tally and no "nothing matches"**, because five crops say nothing about the rest. A search that finds nothing offers to log in and search them all.
 - **The homepage strip shows five pills for everyone** (it was ten), so it does not depend on whether the session was restored first.
-- **In the app**, the preview's Log in opens the login card, and logging in or signing up returns to the forecast (`rememberForecast` in `lib/resumeAfterLogin.ts`, reopened by `RootNavigator`). App builds from before this show a guest five crops and no prompt; signed-in users see no change.
+- **In the app**, the preview's Log in opens the login card, and logging in or signing up returns to the forecast (`rememberForecast` in `lib/resumeAfterLogin.ts`, reopened by `RootNavigator`). Backing out of either drops that return (on the forecast's focus and `beforeRemove`), so a later login from Home stays there; review caught it being kept. App builds from before this show a guest five crops and no prompt; signed-in users see no change.
 
 **Production had no registered key until 2026-09-21.** It is set in the Lightsail `.env` now. A registered key is also shared by anything else that uses it, local development included.
 
