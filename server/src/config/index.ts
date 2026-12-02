@@ -103,12 +103,27 @@ export const config = {
   // answers 503 and the web client shows no Google button.
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
 
+  // The ONE payment account that takes new payments: "razorpay" or "cashfree"
+  // (src/payments/index.ts). Blank means new payments are off and answer 503;
+  // an unknown name stops the API at boot. Having the other provider's keys
+  // set never turns it on. Developers change this, never buyers or admins.
+  paymentAccount: process.env.PAYMENT_ACCOUNT || '',
+
   // Razorpay (capture-only payments). In dev use TEST keys (rzp_test_...).
   // Leave blank to run with payments disabled — the API returns 503 on pay attempts.
   razorpay: {
     keyId: process.env.RAZORPAY_KEY_ID || '',
     keySecret: process.env.RAZORPAY_KEY_SECRET || '',
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+  },
+
+  // Cashfree Payment Gateway. The client secret also signs its webhooks.
+  // CASHFREE_ENV is "production" for live keys; anything else is the sandbox.
+  // Not tested against Cashfree's sandbox yet: do not choose it in production.
+  cashfree: {
+    clientId: process.env.CASHFREE_CLIENT_ID || '',
+    clientSecret: process.env.CASHFREE_CLIENT_SECRET || '',
+    environment: (process.env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox') as 'production' | 'sandbox',
   },
 
   // Cloudinary (persistent image hosting). Format:

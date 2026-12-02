@@ -22,7 +22,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 
 vi.mock('../config', async (original) => {
   const { config } = await original<typeof import('../config')>();
-  return { config: { ...config, razorpay: { keyId: 'test_key', keySecret: 'test_secret', webhookSecret: 'hook_secret' } } };
+  return { config: { ...config, paymentAccount: 'razorpay', razorpay: { keyId: 'test_key', keySecret: 'test_secret', webhookSecret: 'hook_secret' }, cashfree: { clientId: 'cf_id', clientSecret: 'cf_secret', environment: 'sandbox' } } };
 });
 
 const { orders, payments } = vi.hoisted(() => ({
@@ -41,7 +41,7 @@ import { prisma } from '../lib/prisma';
 import { notifyAdminsPaymentIssue, notifyAdminsRetailOverpaid } from './notification.helpers';
 import { handleWebhook, verifyPayment } from './payment.service';
 import { verifyTopup } from './wallet.service';
-import { readPayment } from './paymentCapture.service';
+import { paiseFromSubunits } from '../payments/amounts';
 import { deletedAccountEmail } from '../utils/deletedAccount';
 
 const BUYER = 'pc-buyer';
@@ -129,7 +129,8 @@ function fromWebhook(entity: Record<string, unknown>, event = 'payment.captured'
   const body = Buffer.from(JSON.stringify({
     event, payload: { payment: { entity: { status: 'captured', currency: 'INR', amount: 220_000, order_id: ORDER, ...entity } } },
   }));
-  return handleWebhook(body, crypto.createHmac('sha256', 'hook_secret').update(body).digest('hex'));
+  const sig = crypto.createHmac('sha256', 'hook_secret').update(body).digest('hex');
+  return handleWebhook('razorpay', body, (name) => (name === 'x-razorpay-signature' ? sig : undefined));
 }
 
 const captureOf = (id: string) => prisma.paymentCapture.findFirst({ where: { providerPaymentId: id } });
@@ -251,6 +252,42 @@ describe('money for something that did not need it', () => {
 });
 
 describe('money we cannot place', () => {
+  // Deals, baskets and top-ups only know the razorpay* columns. Until payment
+  // attempts are recorded for every account, money through another account is
+  // kept under that account for an admin, never matched against those columns.
+  it('is kept under its own account when it came through another one', async () => {
+    await deal();
+    const body = Buffer.from(JSON.stringify({
+      type: 'PAYMENT_SUCCESS_WEBHOOK',
+      data: {
+        order: { order_id: ORDER },
+        payment: { cf_payment_id: 'pay_pc_1', payment_status: 'SUCCESS', payment_amount: 2200, payment_currency: 'INR' },
+      },
+    }));
+    const timestamp = '1785401067911';
+    const sig = crypto.createHmac('sha256', 'cf_secret').update(timestamp + body.toString('utf8')).digest('base64');
+    const headers: Record<string, string> = { 'x-webhook-signature': sig, 'x-webhook-timestamp': timestamp };
+    await handleWebhook('cashfree', body, (name) => headers[name]);
+    await handleWebhook('cashfree', body, (name) => headers[name]);
+
+    const rows = await prisma.paymentCapture.findMany({ where: { providerPaymentId: 'pay_pc_1' } });
+    expect(rows).toMatchObject([{ paymentAccount: 'cashfree', issue: 'UNKNOWN_ORDER', transactionId: null, amountPaise: 220_000n }]);
+    expect(await prisma.transaction.findUniqueOrThrow({ where: { razorpayOrderId: ORDER } })).toMatchObject({ paymentStatus: 'AWAITING_PAYMENT' });
+
+    // The same id through the Razorpay account is a different payment.
+    await fromWebhook({ id: 'pay_pc_1' });
+    expect(await prisma.paymentCapture.count({ where: { providerPaymentId: 'pay_pc_1' } })).toBe(2);
+  });
+
+  it('is refused when its signature is checked with the wrong account', async () => {
+    const body = Buffer.from(JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_pc_1' } } } }));
+    const sig = crypto.createHmac('sha256', 'hook_secret').update(body).digest('hex');
+    await expect(handleWebhook('cashfree', body, (name) => (name === 'x-razorpay-signature' ? sig : undefined)))
+      .rejects.toMatchObject({ statusCode: 400 });
+    await expect(handleWebhook('stripe', body, () => sig)).rejects.toMatchObject({ statusCode: 503 });
+    expect(await captureOf('pay_pc_1')).toBeNull();
+  });
+
   it('is kept when Razorpay has no such order', async () => {
     await fromWebhook({ id: 'pay_pc_1', order_id: 'order_unknown' });
     expect(await captureOf('pay_pc_1')).toMatchObject({ issue: 'UNKNOWN_ORDER', providerOrderId: 'order_unknown', transactionId: null });
@@ -271,9 +308,9 @@ describe('money we cannot place', () => {
   it('refuses a payment with a part missing rather than guess', async () => {
     await expect(fromWebhook({ id: 'pay_pc_1', amount: undefined })).rejects.toMatchObject({ statusCode: 400 });
     for (const amount of [0, -1, 10.5, '12.50', 'abc', Number.MAX_SAFE_INTEGER + 1]) {
-      expect(() => readPayment({ id: 'p', currency: 'INR', amount })).toThrow(/incomplete/);
+      expect(() => paiseFromSubunits(amount)).toThrow(/incomplete/);
     }
-    expect(readPayment({ id: 'p', currency: 'inr', amount: '22000' })).toEqual({ id: 'p', orderId: null, amountPaise: 22_000n, currency: 'INR' });
+    expect(paiseFromSubunits('22000')).toBe(22_000n);
   });
 
   it('ignores an event that is not a capture', async () => {
@@ -456,7 +493,7 @@ describe('a wallet top-up', () => {
 
   beforeEach(async () => {
     walletId = (await prisma.wallet.create({ data: { userId: BUYER } })).id;
-    orders.fetch.mockImplementation(async (id: string) => ({ id, notes: { kind: 'wallet_topup', walletId } }));
+    orders.fetch.mockImplementation(async (id: string) => ({ id, amount: 10000, currency: 'INR', notes: { kind: 'wallet_topup', walletId } }));
     razorpaySays({ order_id: TOPUP, amount: 50_000 });
   });
 
@@ -511,7 +548,7 @@ describe('a wallet top-up', () => {
   });
 
   it('an order that is not a top-up credits nobody', async () => {
-    orders.fetch.mockResolvedValue({ id: TOPUP, notes: { walletId } });
+    orders.fetch.mockResolvedValue({ amount: 10000, currency: 'INR', id: TOPUP, notes: { walletId } });
     await topupWebhook('pay_pc_1');
     expect(await balance()).toBe(0);
     expect(await captureOf('pay_pc_1')).toMatchObject({ issue: 'UNKNOWN_ORDER', walletId: null });

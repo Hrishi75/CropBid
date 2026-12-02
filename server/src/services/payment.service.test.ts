@@ -26,7 +26,7 @@ import crypto from 'crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../config', () => ({
-  config: { razorpay: { keyId: 'rzp_test_key', keySecret: 'test_secret', webhookSecret: 'hook_secret' } },
+  config: { paymentAccount: 'razorpay', razorpay: { keyId: 'rzp_test_key', keySecret: 'test_secret', webhookSecret: 'hook_secret' } },
 }));
 
 // hoisted, because vi.mock is lifted above every const in this file.
@@ -266,7 +266,7 @@ describe('opening a payment for a basket', () => {
   it('stores nothing when Razorpay refuses the order', async () => {
     ordersFindMany.mockResolvedValue([SHOP_A]);
     orders.create.mockRejectedValue(new Error('razorpay down'));
-    await expect(createRetailPayment(['order-a'], SHOPPER)).rejects.toThrow('razorpay down');
+    await expect(createRetailPayment(['order-a'], SHOPPER)).rejects.toMatchObject({ statusCode: 503 });
     expect(paymentCreate).not.toHaveBeenCalled();
   });
 });
@@ -372,7 +372,7 @@ describe('capturing a basket payment', () => {
     }));
     const signature = crypto.createHmac('sha256', 'hook_secret').update(body).digest('hex');
 
-    await handleWebhook(body, signature);
+    await handleWebhook('razorpay', body, (name) => (name === 'x-razorpay-signature' ? signature : undefined));
 
     expect(paymentFindUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { razorpayOrderId: 'order_rzp_1' } }));
     expect(tx.transaction.updateMany).toHaveBeenCalledTimes(2);

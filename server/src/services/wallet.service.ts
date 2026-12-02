@@ -31,30 +31,14 @@
 // and not spend it, which is why the app says so on the wallet screen.
 // =============================================================================
 
-import crypto from 'crypto';
-import { signatureMatches } from '../utils/signature';
-import Razorpay from 'razorpay';
 import { prisma } from '../lib/prisma';
-import { config } from '../config';
 import { ApiError } from '../utils/ApiError';
 import { isDeletedAccount } from '../utils/deletedAccount';
 import type { PaymentIssue, Prisma, WalletEntryType } from '../generated/prisma/client';
 import {
-  alertPaymentIssue, findCapture, paymentIssueError, readPayment, saveCapture, type CapturedPayment,
+  alertPaymentIssue, findCapture, paymentIssueError, saveCapture, type CapturedPayment,
 } from './paymentCapture.service';
-
-// Single shared client, mirroring payment.service. Null when keys are absent so
-// the app still boots and everything else keeps working.
-const razorpay = config.razorpay.keyId && config.razorpay.keySecret
-  ? new Razorpay({ key_id: config.razorpay.keyId, key_secret: config.razorpay.keySecret })
-  : null;
-
-function requireRazorpay(): Razorpay {
-  if (!razorpay) {
-    throw new ApiError(503, 'Payments are not configured (missing RAZORPAY_KEY_ID/SECRET)');
-  }
-  return razorpay;
-}
+import { LEGACY_ACCOUNT, legacyCheckoutPayments, newCheckoutRef, paymentsFor } from '../payments';
 
 /**
  * The smallest and largest single top-up.
@@ -182,14 +166,14 @@ async function applyEntry(
 }
 
 /**
- * Start a top-up: a Razorpay order for `amount` rupees.
+ * Start a top-up: a provider order for `amount` rupees.
  *
  * No credits are created here. They are created on verify, once the money is
  * real. An order is only an intent, and a shopper who opens checkout and walks
  * away must not end up with a balance.
  */
 export async function createTopupOrder(userId: string, amount: number) {
-  const client = requireRazorpay();
+  const pay = legacyCheckoutPayments();
 
   if (!Number.isFinite(amount)) throw new ApiError(400, 'Enter an amount');
   const value = credits(amount);
@@ -198,28 +182,30 @@ export async function createTopupOrder(userId: string, amount: number) {
 
   const wallet = await getWallet(userId);
 
-  const order = await client.orders.create({
-    // Razorpay works in the smallest unit, so rupees become paise. Rounded
-    // rather than truncated: 0.1 + 0.2 in paise would otherwise short the
-    // charge by one.
-    amount: Math.round(value * 100),
+  const order = await pay.createCheckout({
+    // Rupees become paise. Rounded rather than truncated: 0.1 + 0.2 in paise
+    // would otherwise short the charge by one.
+    amountPaise: BigInt(Math.round(value * 100)),
     currency: wallet.currency,
-    receipt: `wallet_${wallet.id.slice(0, 8)}_${Date.now()}`,
-    notes: { kind: 'wallet_topup', userId, walletId: wallet.id },
+    ourRef: newCheckoutRef(),
+    customer: { id: userId },
+    // The tags are what proves later whose wallet this is for (verifyTopup).
+    tags: { kind: 'wallet_topup', userId, walletId: wallet.id },
   });
 
   return {
-    orderId: order.id,
+    orderId: order.providerOrderId,
     amount: value,
     currency: wallet.currency,
-    keyId: config.razorpay.keyId,
+    keyId: order.checkout.data.keyId,
   };
 }
 
 /**
- * Finish a top-up: check Razorpay's signature, then credit the wallet.
+ * Finish a top-up: check the checkout result's signature, then credit the
+ * wallet. These ids are in the razorpay* columns, so the account those belong
+ * to checks them (src/payments).
  *
- * Razorpay signs the handshake as HMAC_SHA256(order_id + "|" + payment_id).
  * A caller who cannot produce that signature has not paid, so the check comes
  * before anything is written.
  */
@@ -229,60 +215,54 @@ export async function verifyTopup(
   paymentId: string,
   signature: string,
 ) {
-  const client = requireRazorpay();
+  const pay = paymentsFor(LEGACY_ACCOUNT);
 
-  const expected = crypto
-    .createHmac('sha256', config.razorpay.keySecret)
-    .update(`${orderId}|${paymentId}`)
-    .digest('hex');
+  const result = pay.readBrowserResult({
+    razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature,
+  });
+  if (result?.providerOrderId !== orderId || result.paymentId !== paymentId) {
+    throw new ApiError(400, 'Payment signature verification failed');
+  }
 
-  // Constant-time, and safe on a signature of the wrong byte length.
-  const valid = signatureMatches(expected, signature);
-
-  if (!valid) throw new ApiError(400, 'Payment signature verification failed');
-
-  // THE AMOUNT COMES FROM RAZORPAY, NEVER FROM THE CLIENT. A request that got
+  // THE AMOUNT COMES FROM THE PROVIDER, NEVER FROM THE CLIENT. A request that got
   // to say how much it had paid would be a request that could mint credits for
   // free, and the signature above proves only that the payment is genuine, not
   // what it was worth.
-  const payment = await client.payments.fetch(paymentId);
-
-  if (payment.order_id !== orderId) {
-    throw new ApiError(400, 'This payment belongs to a different order');
-  }
+  // Refuses a payment from another order.
+  const payment = await pay.getPayment(orderId, paymentId);
 
   // CAPTURED ONLY. `authorized` means the funds are reserved, not taken: the
   // capture can still fail or simply never happen, and crediting on it hands
   // out spendable balance for money that never arrived.
-  if (payment.status !== 'captured') {
-    throw new ApiError(400, `Payment is ${payment.status}, not captured`);
+  if (payment.state !== 'CAPTURED') {
+    throw new ApiError(400, `Payment is ${payment.providerStatus || 'unknown'}, not captured`);
   }
 
   const wallet = await getWallet(userId);
 
   // OWNERSHIP IS PROVED FROM THE ORDER, NOT THE PAYMENT.
   //
-  // `createTopupOrder` stamps the wallet id onto the ORDER's notes. Razorpay
-  // does not copy those onto the payment entity, so reading `payment.notes`
-  // found nothing and the check passed by default. That let a signed payment
+  // `createTopupOrder` stamps the wallet id onto the ORDER's tags (Razorpay's
+  // notes). Razorpay does not copy those onto the payment entity, so reading
+  // `payment.notes` found nothing and the check passed by default. That let a signed payment
   // from any other flow on this account be replayed here and credited as
   // wallet funds, on top of paying for whatever it was actually for.
   //
   // Fetching the order is one extra call on a path that already makes two, and
   // it is the only place the binding actually lives.
-  const order = await client.orders.fetch(orderId);
-  const orderWalletId = order.notes?.walletId;
+  const order = await pay.findCheckout(orderId);
+  const orderWalletId = order?.tags.walletId;
 
   if (orderWalletId !== wallet.id) {
     throw new ApiError(403, 'This payment was not for your wallet');
   }
   // An order with no wallet stamp is not a top-up order at all. Refused rather
   // than trusted, which is the whole point of the check above.
-  if (order.notes?.kind !== 'wallet_topup') {
+  if (order?.tags.kind !== 'wallet_topup') {
     throw new ApiError(400, 'This payment was not a wallet top-up');
   }
 
-  const recorded = await recordTopup(readPayment(payment), wallet.id);
+  const recorded = await recordTopup(payment as CapturedPayment, wallet.id);
   if ('issue' in recorded) throw paymentIssueError(recorded.issue);
   return recorded;
 }
@@ -300,13 +280,16 @@ export async function recordTopup(
   payment: CapturedPayment,
   walletId: string,
 ): Promise<{ wallet: WalletRow; entry: WalletEntryRow } | { issue: PaymentIssue }> {
+  // The ledger's payment ids are the razorpay* columns, which belong to one
+  // account. Top-ups through any other account wait for payment attempts.
+  if (payment.account !== LEGACY_ACCOUNT) throw new Error(`Top-ups through ${payment.account} are not recorded yet`);
   try {
     const outcome = await prisma.$transaction(async (tx) => {
       // The lock applyEntry and account deletion both take, so the account
       // cannot be deleted between this check and the credit.
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE id = ${walletId} FOR UPDATE`;
 
-      const recorded = await findCapture(tx, payment.id);
+      const recorded = await findCapture(tx, payment.account, payment.id);
       if (recorded) return { already: true as const, issue: recorded.issue };
 
       const wallet = await tx.wallet.findUnique({
@@ -329,7 +312,7 @@ export async function recordTopup(
         delta: amount,
         note: `Added ₹${amount.toLocaleString('en-IN')}`,
         razorpayPaymentId: payment.id,
-        razorpayOrderId: payment.orderId,
+        razorpayOrderId: payment.providerOrderId,
       });
       return { already: false as const, issue: null, credited };
     });

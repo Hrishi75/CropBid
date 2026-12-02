@@ -16,54 +16,28 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../utils/ApiError';
 import type { Prisma, PaymentIssue } from '../generated/prisma/client';
+import type { ProviderPayment } from '../payments';
 import { notifyAdminsPaymentIssue } from './notification.helpers';
 
-// The merchant account every payment goes through today. Saved on each capture
-// because a refund has to go back through the account that took the money.
-// A different merchant account needs a different name, even at the same
-// provider; never reuse one.
-export const PAYMENT_ACCOUNT = 'razorpay';
-
-/** A payment the provider says is captured, in whole paise. */
-export interface CapturedPayment {
-  id: string;
-  orderId: string | null;
-  amountPaise: bigint;
-  currency: string;
-}
-
-/** Rupees, as the rest of the schema stores them, to whole paise. */
-export function toPaise(amount: number): bigint {
-  return BigInt(Math.round(amount * 100));
-}
-
 /**
- * Read a provider payment, refusing one with a part missing or malformed.
- * Recording a guess about money is worse than asking the provider to resend.
+ * A payment the provider says is captured, in whole paise. Carries the account
+ * it came through, because a refund has to go back through the account that
+ * took the money (src/payments/index.ts).
  */
-export function readPayment(raw: unknown): CapturedPayment {
-  const p = raw as { id?: unknown; order_id?: unknown; amount?: unknown; currency?: unknown } | null | undefined;
-  const amount = typeof p?.amount === 'string' && /^\d+$/.test(p.amount) ? Number(p.amount) : p?.amount;
-  if (
-    typeof p?.id !== 'string' || p.id === ''
-    || typeof p.currency !== 'string' || p.currency === ''
-    || typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0
-  ) {
-    throw new ApiError(400, 'Payment details from the provider are incomplete');
-  }
-  return {
-    id: p.id,
-    orderId: typeof p.order_id === 'string' && p.order_id !== '' ? p.order_id : null,
-    amountPaise: BigInt(amount),
-    currency: p.currency.toUpperCase(),
-  };
+export type CapturedPayment = ProviderPayment & { state: 'CAPTURED' };
+
+export { toPaise } from '../payments/amounts';
+
+/** Narrow a provider payment to a captured one, or say it is not. */
+export function isCaptured(payment: ProviderPayment): payment is CapturedPayment {
+  return payment.state === 'CAPTURED';
 }
 
 type Db = Prisma.TransactionClient;
 
-export function findCapture(db: Db, providerPaymentId: string) {
+export function findCapture(db: Db, paymentAccount: string, providerPaymentId: string) {
   return db.paymentCapture.findUnique({
-    where: { paymentAccount_providerPaymentId: { paymentAccount: PAYMENT_ACCOUNT, providerPaymentId } },
+    where: { paymentAccount_providerPaymentId: { paymentAccount, providerPaymentId } },
   });
 }
 
@@ -84,9 +58,9 @@ export async function saveCapture(
   const { count } = await db.paymentCapture.createMany({
     data: [{
       id: randomUUID(),
-      paymentAccount: PAYMENT_ACCOUNT,
+      paymentAccount: payment.account,
       providerPaymentId: payment.id,
-      providerOrderId: payment.orderId,
+      providerOrderId: payment.providerOrderId,
       amountPaise: payment.amountPaise,
       currency: payment.currency,
       ...link,

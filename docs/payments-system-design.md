@@ -260,8 +260,8 @@ One setting names the account used for new payments:
 ```ts
 // server/src/payments/index.ts: one of the few places that names a provider
 const accounts: Record<string, () => PaymentAdapter> = {
-  'razorpay-company': () => createRazorpayAdapter(config.razorpay),
-  'cashfree-company': () => createCashfreeAdapter(config.cashfree),
+  razorpay: () => createRazorpayAdapter('razorpay', config.razorpay),
+  cashfree: () => createCashfreeAdapter('cashfree', config.cashfree),
 };
 
 // New payments. Developers set this, not buyers or admins.
@@ -280,7 +280,7 @@ export function paymentsFor(account: string): PaymentAdapter {
 
 1. Server code that names a provider belongs only in `server/src/payments`, its key settings in `config`, webhook URLs, and old fields still needed by old apps. **A test fails if other server code imports a provider's library.** Website checkout code belongs only in `client/src/payments`. Legal and help pages may name the provider.
 2. Business rules never check the provider's name. If providers differ in something the rules need to know, add it to the adapter's `features`.
-3. Every payment saves its `paymentAccount`, such as `razorpay-company`. **This is for our records, not a choice on screen.** Use an account name instead of just a provider name, because moving to a new Razorpay account creates the same problem. Never reuse a name for a different merchant account.
+3. Every payment saves its `paymentAccount`, such as `razorpay`. The current Razorpay account kept the name step 0 had already saved, so no data had to move. **This is for our records, not a choice on screen.** Use an account name instead of just a provider name, because moving to a new Razorpay account creates the same problem. Never reuse a name for a different merchant account.
 4. Use `activePayments()` only for new payments. For everything else, use `paymentsFor(payment.paymentAccount)`. Never use the active account to refund an old payment.
 5. Only the adapter changes amount formats, statuses, signatures, IDs and retry headers. The rest of the server uses whole paise and shared statuses.
 6. Keys stay in the server's environment. If no account is chosen, or its keys are missing, the API still starts and new payments return 503. **It never uses the other provider instead.** If the keys for old payments are missing, alert ops. If `PAYMENT_ACCOUNT` has an unknown name, the API doesn't start, so a typo is found during deployment. Production accepts only live accounts.
@@ -850,7 +850,7 @@ No dates until the approvals above are clear. These are separate releases, and n
 | Step | Includes | Ready when |
 |---|---|---|
 | **0. Fix current problems (built 2 December 2026, except the app problem)** | P0 fixes in §4. Fix the Razorpay receipt and app problems if tests confirm them and that code will launch. Until records exist, block deletion for sellers with any released deal and send capture exceptions to a saved ops queue | Tests cover each failure. Support has a process for blocked deletions |
-| **1. Adapters and payment records** | Move today's Razorpay calls into its adapter, then write the Cashfree adapter. Create a checkout, check payments and read webhooks with both. Add the account setting, saved account names, payment attempts, captures, allocations, webhooks and read-only matching. Replace checks that use Razorpay IDs. Create payables and refund records, but don't send any money | Existing deals, baskets and top-ups still work. The same payment tests pass with the Razorpay, Cashfree and fake adapters. Sandbox tests pass for each provider whose test keys we have; **an untested adapter can't be turned on**. **No provider library is imported outside the adapter.** Reports match, or every difference is explained |
+| **1. Adapters and payment records (adapters built 3 December 2026, records not started)** | Move today's Razorpay calls into its adapter, then write the Cashfree adapter. Create a checkout, check payments and read webhooks with both. Add the account setting, saved account names, payment attempts, captures, allocations, webhooks and read-only matching. Replace checks that use Razorpay IDs. Create payables and refund records, but don't send any money | Existing deals, baskets and top-ups still work. The same payment tests pass with the Razorpay, Cashfree and fake adapters. Sandbox tests pass for each provider whose test keys we have; **an untested adapter can't be turned on**. **No provider library is imported outside the adapter.** Reports match, or every difference is explained |
 | **2. Refunds** | Add refunds to both adapters. Refund the original payment through its saved account, starting with admin approval | Tested for timeouts, duplicate requests, partial refunds, late failures, provider refunds and low balance |
 | **3. One payment page** | Use one page for the website and app, with one checkout file for each provider. Update the app once | Deals, baskets and top-ups work with both in the sandbox. Card and UPI tests pass on real phones. The provider we turn on approves the app flow |
 | **4. Wholesale bank transfers (if approved)** | Use the same provider's checkout. Add transfer checks, wrong-amount rules, refunds and fraud warnings | Written answers to questions 17 to 22 that apply. The lawyer approves, and the CA settles the tax deduction rule. Sandbox and small live payments and refunds match. Households and old apps can't see the option |
@@ -863,6 +863,13 @@ No dates until the approvals above are clear. These are separate releases, and n
 - Steps 6 and 7 are optional. Both need the money records and matching checks.
 - **Before launch, choose one account, add its live keys and webhook, and get its approvals.** Complete the small live payment, refund and settlement checks before opening payments to everyone. Don't turn on the other provider.
 - **To change provider or add another one later, follow §6.**
+
+**What the adapters added (3 December 2026), the first part of step 1:**
+
+- `server/src/payments/` holds the interface, both adapters, the fake adapter, the shared contract tests and the account setting. Today's payment, basket and top-up code calls only the adapter. A test fails if other server code imports a provider's library.
+- The interface is smaller than the sketch above: `createCheckout`, `reopenCheckout` (hand back an open order), `findCheckout`, `getPayment`, `getPayments`, `readBrowserResult` and `readWebhook`. Refunds and record lists join it in steps 2 and 1's matching work. `CheckoutResult` is a plain result; a timeout throws 503 rather than returning `UNKNOWN`, which is right while a retry always uses a new reference.
+- Cashfree has no "refunded" payment status: a refunded payment stays `SUCCESS` and the refund is read separately. Step 2 has to read Cashfree refunds from its refunds API.
+- Not done yet: payment attempts and allocations, saved webhook events, the freight-quote lock and checkout reuse read from attempts, and sandbox runs for both adapters. Until attempts exist, the old endpoints work only with the Razorpay account, and money through another account is recorded as unknown for review.
 
 **What step 0 added for later steps:**
 

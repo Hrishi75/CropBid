@@ -85,11 +85,12 @@ app.use(cors({
   credentials: true,
 }));
 
-// Razorpay webhook — MUST run before express.json so we keep the RAW body for
+// Payment webhooks: MUST run before express.json so we keep the RAW body for
 // HMAC signature verification. express.raw sets req._body, so the global
 // express.json below skips re-parsing this route. No auth: the signature is the auth.
 // Also before apiLimiter, because it has a limit of its own (webhookLimiter).
 app.post('/api/payments/webhook', webhookLimiter, express.raw({ type: 'application/json' }), paymentController.webhook);
+app.post('/api/payments/webhook/:account', webhookLimiter, express.raw({ type: 'application/json' }), paymentController.webhook);
 
 // Global API rate limiter — 100 req/min per IP
 app.use('/api', apiLimiter);

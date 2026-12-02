@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import crypto from 'crypto';
 
 vi.mock('../config', () => ({
-  config: { razorpay: { keyId: 'rzp_test_key', keySecret: 'test_secret', webhookSecret: '' } },
+  config: { paymentAccount: 'razorpay', razorpay: { keyId: 'rzp_test_key', keySecret: 'test_secret', webhookSecret: '' } },
 }));
 
 // hoisted, because vi.mock is lifted above every const in this file.
@@ -90,7 +90,7 @@ beforeEach(() => {
   // Ownership is proved from the ORDER's notes now, not the payment's:
   // Razorpay does not copy order notes onto the payment entity, so the old
   // check passed by default whenever they were absent.
-  orders.fetch.mockResolvedValue({ id: 'order_1', notes: { kind: 'wallet_topup', walletId: 'w1' } });
+  orders.fetch.mockResolvedValue({ amount: 10000, currency: 'INR', id: 'order_1', notes: { kind: 'wallet_topup', walletId: 'w1' } });
 });
 
 describe('the wallet row is locked before it is read', () => {
@@ -205,7 +205,7 @@ describe('an order that is not a top-up', () => {
     // no wallet stamp, and an absent stamp used to mean "no check to do".
     walletAt(0);
     payments.fetch.mockResolvedValue({ id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 50_000 });
-    orders.fetch.mockResolvedValue({ id: 'order_1', notes: {} });
+    orders.fetch.mockResolvedValue({ amount: 10000, currency: 'INR', id: 'order_1', notes: {} });
 
     await expect(verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1')))
       .rejects.toThrow(/not for your wallet/i);
@@ -238,6 +238,7 @@ describe("somebody else's payment", () => {
     // The binding lives on the ORDER. Razorpay does not copy order notes onto
     // the payment, so checking the payment found nothing and let this through.
     orders.fetch.mockResolvedValue({
+      amount: 10000, currency: 'INR',
       id: 'order_1', notes: { kind: 'wallet_topup', walletId: 'someone-elses-wallet' },
     });
 
