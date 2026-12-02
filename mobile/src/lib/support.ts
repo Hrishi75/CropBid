@@ -11,7 +11,7 @@
 import { Linking } from 'react-native';
 
 export const CROPBID_CONTACT_PHONE = '6362953105';
-export const CROPBID_CONTACT_DISPLAY = '63629 53105';
+export const CROPBID_CONTACT_DISPLAY = '+91 63629 53105';
 
 export function callCropBid(): void {
   void Linking.openURL(`tel:+91${CROPBID_CONTACT_PHONE}`).catch(() => {});

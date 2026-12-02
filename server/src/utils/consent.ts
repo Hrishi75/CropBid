@@ -20,8 +20,9 @@
 // (signInWithGoogle). Signing in to an existing account asks nothing.
 //
 // Change POLICY_VERSION whenever /terms or /privacy change in substance. It is
-// the later of the two pages' "Last updated" dates (the privacy page, 2
-// December 2026: when an account cannot be deleted yet).
+// the later of the two pages' "Last updated" dates (both, 2 December
+// 2026: the registered company named, and when an account cannot be
+// deleted yet).
 // =============================================================================
 
 import { ApiError } from './ApiError';

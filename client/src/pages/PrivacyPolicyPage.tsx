@@ -24,6 +24,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArcMark, ArrowIcon, CBFooter } from './landing/shared';
 import { isEmbedded } from '../utils/embedded';
 import { SignInLink } from '../components/auth/SignInLink';
+import { CompanyDetails } from '../components/CompanyDetails';
+import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
 const UPDATED = '2 December 2026';
@@ -105,13 +107,12 @@ export function PrivacyPolicyPage() {
             This policy covers the CropBid website and the CropBid Android app.
           </p>
           <p>
-            <strong>CropBid is based in India and operates only in India.</strong> The business
-            is in the process of being incorporated; until that completes it is run by its
-            founder, who is responsible for the personal data described here. We will name the
-            registered company and its address on this page once incorporation is done. The{' '}
+            <strong>CropBid is based in India and operates only in India.</strong> It is run by{' '}
+            {COMPANY.name}, which is responsible for the personal data described here. The{' '}
             <Link to="/terms">Terms and Conditions</Link> set out the rest of the agreement
             between us.
           </p>
+          <CompanyDetails />
         </Section>
 
         <Section title="What we collect">
