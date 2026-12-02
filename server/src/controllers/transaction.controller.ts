@@ -174,9 +174,11 @@ export async function refundTransaction(req: Request, res: Response, next: NextF
       metadata: {
         before: { paymentStatus: before?.paymentStatus ?? null },
         after: { paymentStatus: (transaction as any)?.paymentStatus ?? null },
-        // What is owed back, delivery share included, not the goods alone.
-        amount: transactionService.buyerPaid(transaction),
+        // What is owed back: the delivery share on a trade deal, and a shop
+        // order's fees with its last lot. Not the goods alone.
+        amount: transaction.refundOwed,
         goods: transaction.totalAmount,
+        orderFees: transaction.refundFees,
         currency: before?.currency ?? null,
         buyerId: before?.buyerId ?? null,
         farmerId: before?.farmerId ?? null,

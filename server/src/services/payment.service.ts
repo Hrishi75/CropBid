@@ -348,8 +348,15 @@ export async function verifyPayment(
     if (!checkoutSignatureValid(orderId, paymentId, signature)) {
       throw new ApiError(400, 'Payment signature verification failed');
     }
-    // The webhook got here first: nothing to ask Razorpay.
+    // The webhook got here first: answer from what it recorded, without asking
+    // Razorpay again, and the same way this page would have.
+    const earlier = await findCapture(prisma, paymentId);
+    if (earlier?.transactionId === transaction.id) {
+      if (earlier.issue) throw paymentIssueError(earlier.issue);
+      return { kind: 'transaction' as const, transaction };
+    }
     if (transaction.razorpayPaymentId === paymentId && transaction.paymentStatus !== 'AWAITING_PAYMENT') {
+      // Paid before captures were recorded.
       return { kind: 'transaction' as const, transaction };
     }
     const recorded = await recordTradeCapture(transaction.id, await fetchCaptured(client, orderId, paymentId));
@@ -367,7 +374,17 @@ export async function verifyPayment(
   if (!checkoutSignatureValid(orderId, paymentId, signature)) {
     throw new ApiError(400, 'Payment signature verification failed');
   }
+  // The webhook got here first. Its record decides the answer, not the
+  // payment row: a payment for orders that were all cancelled still stamps
+  // the row as paid, and answering from that told the shopper it bought
+  // something (review caught it).
+  const earlier = await findCapture(prisma, paymentId);
+  if (earlier?.retailPaymentId === retailPayment.id) {
+    if (earlier.issue && earlier.issueAmountPaise === earlier.amountPaise) throw paymentIssueError(earlier.issue);
+    return { kind: 'retailPayment' as const, retailPayment: await readCapturedRetailPayment(retailPayment.id) };
+  }
   if (retailPayment.paidAt && retailPayment.razorpayPaymentId === paymentId) {
+    // Paid before captures were recorded.
     return { kind: 'retailPayment' as const, retailPayment: await readCapturedRetailPayment(retailPayment.id) };
   }
   const recorded = await recordRetailCapture(retailPayment.id, await fetchCaptured(client, orderId, paymentId));

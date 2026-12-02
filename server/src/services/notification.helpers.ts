@@ -339,12 +339,13 @@ export async function notifyRefundApproved(
   amount: number,
   currency: string,
   transactionId: string,
+  withOrderFees = false,
 ) {
   await createNotification({
     userId: buyerId,
     type: 'REFUND_APPROVED',
     title: 'Refund approved',
-    message: `CropBid will send back ${currency} ${amount.toLocaleString('en-IN')} for ${cropName}.`,
+    message: `CropBid will send back ${currency} ${amount.toLocaleString('en-IN')} for ${cropName}${withOrderFees ? ', including your order\'s delivery and handling fees' : ''}.`,
     data: { transactionId },
   });
 }

@@ -530,18 +530,35 @@ export async function refundTransaction(transactionId: string) {
     throw new ApiError(400, 'Can only refund transactions in escrow');
   }
 
-  // CONDITIONAL ON ESCROW IN THE WRITE ITSELF. Read-then-write let a refund
-  // and the buyer confirming delivery both see ESCROW and both write, so the
-  // deal ended RELEASED and REFUNDED in either order, and with manual
-  // transfers both sides could be paid. Whichever lands first wins; the other
-  // is refused. releasePayment holds the same condition.
-  const claimed = await prisma.transaction.updateMany({
-    where: { id: transactionId, paymentStatus: 'ESCROW' },
-    data: { paymentStatus: 'REFUNDED' },
+  // A household lot's shop order fees (delivery and handling) are owed back
+  // once, by the refund that leaves none of its lots unrefunded. The shop
+  // order is locked first, so two of its lots refunded at the same moment
+  // take turns and only the second finds itself last.
+  const fees = await prisma.$transaction(async (tx) => {
+    if (transaction.retailOrderId) {
+      await tx.$queryRaw`SELECT 1 FROM "RetailOrder" WHERE "id" = ${transaction.retailOrderId} FOR UPDATE`;
+    }
+
+    // CONDITIONAL ON ESCROW IN THE WRITE ITSELF. Read-then-write let a refund
+    // and the buyer confirming delivery both see ESCROW and both write, so the
+    // deal ended RELEASED and REFUNDED in either order, and with manual
+    // transfers both sides could be paid. Whichever lands first wins; the other
+    // is refused. releasePayment holds the same condition.
+    const claimed = await tx.transaction.updateMany({
+      where: { id: transactionId, paymentStatus: 'ESCROW' },
+      data: { paymentStatus: 'REFUNDED' },
+    });
+    if (claimed.count === 0) {
+      throw new ApiError(409, 'This deal is no longer in escrow (it may have just been released). Nothing was refunded.');
+    }
+
+    if (!transaction.retailOrderId) return 0;
+    const order = await tx.retailOrder.findUniqueOrThrow({
+      where: { id: transaction.retailOrderId },
+      select: { deliveryFee: true, handlingFee: true, _count: { select: { transactions: { where: { paymentStatus: { not: 'REFUNDED' } } } } } },
+    });
+    return order._count.transactions === 0 ? order.deliveryFee + order.handlingFee : 0;
   });
-  if (claimed.count === 0) {
-    throw new ApiError(409, 'This deal is no longer in escrow (it may have just been released). Nothing was refunded.');
-  }
 
   const updated = await prisma.transaction.findUniqueOrThrow({
     where: { id: transactionId },
@@ -556,11 +573,14 @@ export async function refundTransaction(transactionId: string) {
     },
   });
 
+  // What this refund owes the buyer, in one figure: the notice and the audit
+  // row both use it, so neither can leave the fees out.
+  const refundOwed = Math.round((buyerPaid(updated) + fees) * 100) / 100;
   notifyRefundApproved(
-    updated.buyerId, updated.listing.cropName, buyerPaid(updated), updated.currency, updated.id,
+    updated.buyerId, updated.listing.cropName, refundOwed, updated.currency, updated.id, fees > 0,
   ).catch(() => {});
 
-  return updated;
+  return { ...updated, refundOwed, refundFees: fees };
 }
 
 /**

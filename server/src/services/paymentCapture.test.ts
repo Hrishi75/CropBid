@@ -233,6 +233,15 @@ describe('money for something that did not need it', () => {
     expect(notifyAdminsPaymentIssue).toHaveBeenCalledTimes(1);
   });
 
+  // The webhook records a second payment first; the page asking afterwards
+  // hears the same answer it would have got by arriving first.
+  it('tells the page about a second payment the webhook recorded first', async () => {
+    await deal({ paymentStatus: 'ESCROW', razorpayPaymentId: 'pay_first' });
+    await fromWebhook({ id: 'pay_pc_2' });
+    await expect(fromBrowser('pay_pc_2')).rejects.toMatchObject({ statusCode: 409, code: 'PAYMENT_NEEDS_REVIEW' });
+    expect(payments.fetch).not.toHaveBeenCalled();
+  });
+
   it('a payment that paid the deal before captures were recorded is no issue', async () => {
     await deal({ paymentStatus: 'ESCROW', razorpayPaymentId: 'pay_pc_1' });
     await fromWebhook({ id: 'pay_pc_1' });
@@ -332,6 +341,31 @@ describe('a basket', () => {
     expect(await captureOf('pay_pc_2')).toMatchObject({ issue: 'DUPLICATE', amountPaise: 33_400n, issueAmountPaise: 13_000n });
     expect(notifyAdminsRetailOverpaid).toHaveBeenCalledTimes(1);
     expect(notifyAdminsPaymentIssue).not.toHaveBeenCalled();
+  });
+
+  // Every order called off while the checkout was open, then the webhook
+  // records the payment before the page asks. The page must not hear "paid".
+  it('tells the page the money bought nothing when every order was cancelled, whichever arrives first', async () => {
+    await basket('pc-pay', ORDER, ['pc-a', 'pc-b']);
+    await prisma.retailOrder.updateMany({ where: { buyerId: BUYER }, data: { cancelledAt: new Date() } });
+    razorpaySays({ amount: 33_400 });
+
+    await fromWebhook({ id: 'pay_pc_1', amount: 33_400 });
+    expect(await captureOf('pay_pc_1')).toMatchObject({ issue: 'ORDER_CLOSED', issueAmountPaise: 33_400n });
+    await expect(fromBrowser('pay_pc_1')).rejects.toMatchObject({ statusCode: 409, code: 'PAYMENT_NEEDS_REVIEW' });
+    expect(payments.fetch).not.toHaveBeenCalled();
+  });
+
+  // One order of two was already paid: the rest still bought something, so
+  // the page shows the orders rather than an error.
+  it('still answers the page with the orders when only part of the payment needs checking', async () => {
+    await basket('pc-alone', 'order_pc_2', ['pc-a']);
+    await basket('pc-both', ORDER, ['pc-a', 'pc-b']);
+    await fromWebhook({ id: 'pay_pc_1', order_id: 'order_pc_2', amount: 13_000 });
+    await fromWebhook({ id: 'pay_pc_2', amount: 33_400 });
+
+    const answer = await fromBrowser('pay_pc_2');
+    expect(answer.kind).toBe('retailPayment');
   });
 
   it('records a second payment on the same checkout in full', async () => {

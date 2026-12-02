@@ -402,6 +402,60 @@ describe('an admin refund', () => {
   });
 });
 
+describe('refunding a shop order lot by lot', () => {
+  const told = () => vi.mocked(createNotification).mock.calls.map(([n]) => n)
+    .filter((n) => n.type === 'REFUND_APPROVED').map((n) => n.message);
+
+  // ₹30 delivery and ₹10 handling on the order, owed back once.
+  async function order(lots: number) {
+    await prisma.retailOrder.create({
+      data: { id: 'mn-order', buyerId: BUYER, sellerId: FARM, itemsTotal: 100 * lots, deliveryFee: 30, handlingFee: 10, totalAmount: 100 * lots + 40, currency: 'INR' },
+    });
+    const ids: string[] = [];
+    for (let i = 0; i < lots; i++) {
+      const bid = await prisma.bid.create({
+        data: { listingId: lotId, buyerId: BUYER, bidPricePerUnit: 100, quantity: 1, totalAmount: 100, status: 'ACCEPTED' },
+      });
+      ids.push((await prisma.transaction.create({
+        data: {
+          listingId: lotId, bidId: bid.id, farmerId: FARM, buyerId: BUYER, retailOrderId: 'mn-order',
+          finalPricePerUnit: 100, totalAmount: 100, platformFeeAmount: 2, paymentStatus: 'ESCROW',
+        },
+      })).id);
+    }
+    return ids;
+  }
+
+  it('includes the order fees with the only lot', async () => {
+    const [only] = await order(1);
+    expect(await refundTransaction(only)).toMatchObject({ refundOwed: 140, refundFees: 40 });
+    expect(told()).toEqual(["CropBid will send back INR 140 for MN Wheat, including your order's delivery and handling fees."]);
+  });
+
+  it('includes them with the last lot, never the first', async () => {
+    const [first, last] = await order(2);
+    await refundTransaction(first);
+    await refundTransaction(last);
+    expect(told()).toEqual([
+      'CropBid will send back INR 100 for MN Wheat.',
+      "CropBid will send back INR 140 for MN Wheat, including your order's delivery and handling fees.",
+    ]);
+  });
+
+  // Both lots refunded at the same moment: the fees go with exactly one.
+  it('includes them once when the last two lots are refunded together, ten rounds', async () => {
+    for (let i = 0; i < 10; i++) {
+      vi.mocked(createNotification).mockClear();
+      const ids = await order(2);
+      const results = await Promise.all(ids.map((id) => refundTransaction(id)));
+      expect(results.map((r) => r.refundFees).sort()).toEqual([0, 40]);
+      expect(told().filter((m) => m.includes('fees'))).toHaveLength(1);
+      await prisma.transaction.deleteMany({ where: { id: { in: ids } } });
+      await prisma.retailOrder.delete({ where: { id: 'mn-order' } });
+    }
+  }, 30_000);
+});
+
 describe('money on record stops a delete', () => {
   it('an account whose top-up was recorded but not credited cannot be hard-deleted', async () => {
     const wallet = await prisma.wallet.create({ data: { userId: BUYER } });
