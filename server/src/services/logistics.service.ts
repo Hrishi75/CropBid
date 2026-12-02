@@ -254,6 +254,12 @@ export async function bookShipment(input: BookShipmentInput, actor: Actor) {
     if (transaction.paymentStatus === 'CANCELLED' || transaction.paymentStatus === 'REFUNDED') {
       throw new ApiError(409, `This deal was ${transaction.paymentStatus.toLowerCase()}, so there is nothing to deliver.`, 'DEAL_CLOSED');
     }
+    // The buyer confirmed delivery, so the seller has been told what they are
+    // due. A carrier booked now would take its cost off that. Confirming takes
+    // this same row lock, so one of the two always sees the other.
+    if (transaction.paymentStatus === 'RELEASED') {
+      throw new ApiError(409, 'The buyer has confirmed this delivery, so what the seller is due is fixed. If delivery was never priced, settle it in Admin, Money.', 'DEAL_RELEASED');
+    }
 
     // A buyer with a share agreed to pay a quoted figure, so the booking costs
     // that figure. Booking without one would charge them an amount nobody
@@ -284,7 +290,9 @@ export async function bookShipment(input: BookShipmentInput, actor: Actor) {
         transportCost,
         platformCommission,
         currency: transaction.currency as any,
-        // From the deal, never the request: the terms both sides agreed.
+        // From the deal, never the request: the terms both sides agreed. On a
+        // household lot this column means nothing: nobody on the deal pays for
+        // that carrier (freightSummary), because the shop order's fee does.
         paidBy: transaction.retailOrderId ? 'FARMER' : transaction.freightPaidBy,
         splitPercentBuyer: !transaction.retailOrderId && transaction.freightPaidBy === 'SPLIT' ? 50 : null,
         trackingUpdates: [
@@ -524,7 +532,10 @@ export async function getShipmentByTransaction(transactionId: string, actor: Act
     include: { logisticsPartner: true },
   });
 
-  return forShipmentViewer(shipment, actor); // null if no shipment yet
+  if (!shipment) return null;
+  // On a household lot nobody on the deal pays for the carrier, whatever the
+  // row's paidBy says, so the page must not say the seller does.
+  return { ...forShipmentViewer(shipment, actor), isShopOrder: transaction.retailOrderId !== null };
 }
 
 // =============================================================================

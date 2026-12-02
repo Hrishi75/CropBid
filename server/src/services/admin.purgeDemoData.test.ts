@@ -265,7 +265,7 @@ describe('the preview', () => {
     const preview = await previewDemoData(ADMIN);
     expect(preview.accounts).not.toContain(email(ADMIN));
     expect(preview.accounts).toContain(email(DEMO_SELLER));
-    expect(preview.paid).toEqual({ transactions: 0, retailPayments: 0, retailOrders: 0, walletTopUps: 0 });
+    expect(preview.paid).toEqual({ transactions: 0, retailPayments: 0, retailOrders: 0, walletTopUps: 0, captures: 0, sellerPayments: 0 });
 
     const { deleted } = await purgeDemoData(ADMIN);
     expect(deleted.users).toBe(preview.counts.users);

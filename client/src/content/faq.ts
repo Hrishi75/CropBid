@@ -126,7 +126,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'How do I delete my account and what happens to my data?',
-        a: 'You can delete your account from Settings. If you have no settled trades, the account and its data are deleted outright. If you do have settled trades we cannot erase a completed transaction the other party is equally entitled to, so we anonymise instead: your name, phone number, location, photo and bank details are removed, your login is permanently disabled, and the transaction survives with no personal details attached. The privacy policy sets this out in full. You cannot delete the account while a deal is unpaid or still has money held, while there are credits in your wallet, or while a supply contract is proposed or running: settle, end or write to us about those first.',
+        a: 'You can delete your account from Settings. If you have no settled trades, the account and its data are deleted outright. If you do have settled trades we cannot erase a completed transaction the other party is equally entitled to, so we anonymise instead: your name, phone number, location, photo and bank details are removed, your login is permanently disabled, and the transaction survives with no personal details attached. The privacy policy sets this out in full. You cannot delete the account while a deal is unpaid or still has money held, while we may still owe you for a finished sale, while there are credits in your wallet, or while a supply contract is proposed or running: settle, end or write to us about those first.',
       },
     ],
   },

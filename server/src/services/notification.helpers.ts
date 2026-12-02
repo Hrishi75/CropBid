@@ -8,6 +8,7 @@
 import { createNotification, pushNotification } from './notification.service';
 import { prisma } from '../lib/prisma';
 import { hasPayoutDetails } from './payoutDetails';
+import type { PaymentIssue } from '../generated/prisma/client';
 
 // --- Bid Events ---
 
@@ -187,12 +188,18 @@ export async function notifyDeliveryUpdate(userId: string, cropName: string, sta
   });
 }
 
-export async function notifyPaymentReleased(farmerId: string, amount: number, currency: string, transactionId: string) {
+// The buyer confirmed delivery, so the seller is due. NOT that money was sent:
+// it is paid by hand (CLAUDE.md §6), and this used to say it had "been released
+// to your account". The type keeps its name for app builds that know it.
+// `amount` is null when the seller's share of delivery was never priced.
+export async function notifyPaymentReleased(farmerId: string, amount: number | null, currency: string, transactionId: string) {
   await createNotification({
     userId: farmerId,
     type: 'PAYMENT_RELEASED',
-    title: 'Payment released!',
-    message: `${currency} ${amount.toLocaleString('en-IN')} has been released to your account`,
+    title: 'Delivery confirmed',
+    message: amount == null
+      ? 'The buyer confirmed delivery. CropBid will confirm the delivery charge and what you are due.'
+      : `The buyer confirmed delivery. ${currency} ${amount.toLocaleString('en-IN')} is now due to you.`,
     data: { transactionId },
   });
 }
@@ -319,6 +326,54 @@ export async function notifyAdminsRetailOverpaid(
         title: `Refund due: ${buyerName} paid twice`,
         message: `${currency} ${amount.toLocaleString('en-IN')} of Razorpay payment ${razorpayPaymentId} was for orders already paid. Refund it by hand.`,
         data: { retailPaymentId },
+      }).catch(() => {}),
+    ),
+  );
+}
+
+// An admin refunded this buyer's deal. The money goes back by hand, so this
+// says it is on its way, never that it has arrived.
+export async function notifyRefundApproved(
+  buyerId: string,
+  cropName: string,
+  amount: number,
+  currency: string,
+  transactionId: string,
+  withOrderFees = false,
+) {
+  await createNotification({
+    userId: buyerId,
+    type: 'REFUND_APPROVED',
+    title: 'Refund approved',
+    message: `CropBid will send back ${currency} ${amount.toLocaleString('en-IN')} for ${cropName}${withOrderFees ? ', including your order\'s delivery and handling fees' : ''}.`,
+    data: { transactionId },
+  });
+}
+
+// A payment that reached us and paid for nothing, or that we cannot place. The
+// capture row is the record (paymentCapture.service); this tells the admins to
+// look at it. No payer details: the panel has the payment reference.
+export async function notifyAdminsPaymentIssue(
+  issue: PaymentIssue,
+  amount: number,
+  currency: string,
+  providerPaymentId: string,
+) {
+  const why = {
+    UNKNOWN_ORDER: 'we cannot tell what it was for',
+    DUPLICATE: 'what it was for had already been paid',
+    ORDER_CLOSED: 'what it was for had been closed',
+    WRONG_AMOUNT: 'it is not the amount we asked for',
+  }[issue];
+  const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
+  await Promise.all(
+    admins.map((admin) =>
+      createNotification({
+        userId: admin.id,
+        type: 'PAYMENT_ISSUE',
+        title: 'A payment needs checking',
+        message: `${currency} ${amount.toLocaleString('en-IN')} arrived (${providerPaymentId}), but ${why}. Open Money to deal with it.`,
+        data: {},
       }).catch(() => {}),
     ),
   );

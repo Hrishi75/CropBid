@@ -34,6 +34,7 @@ vi.mock('../lib/prisma', () => {
     // Re-read under the locks; nothing new unless a test says so.
     walletEntry: { deleteMany: vi.fn(), count: vi.fn(() => Promise.resolve(0)) },
     transaction: { count: vi.fn(() => Promise.resolve(0)) },
+    paymentCapture: { count: vi.fn(() => Promise.resolve(0)) },
     equipmentEnquiry: { deleteMany: vi.fn() },
     agriInputEnquiry: { deleteMany: vi.fn() },
     phoneChallenge: { deleteMany: vi.fn() },
@@ -99,6 +100,7 @@ beforeEach(async () => {
   (tx.$queryRaw as unknown as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   tx.walletEntry.count.mockResolvedValue(0);
   tx.transaction.count.mockResolvedValue(0);
+  tx.paymentCapture.count.mockResolvedValue(0);
 });
 
 describe('a live supply contract', () => {
@@ -106,6 +108,26 @@ describe('a live supply contract', () => {
     mock((prisma as unknown as { supplyContract: { count: unknown } }).supplyContract.count).mockResolvedValueOnce(1);
     await expect(deleteAccount('seller-1', PASSWORD)).rejects.toMatchObject({ statusCode: 409 });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+// A deal made, or an owed sale, since the first look. The second look is under
+// the account's lock, so nothing new can appear after it.
+describe('a deal that appears while the account is being deleted', () => {
+  it.each([
+    ['one with money in flight', [1, 0], undefined],
+    ['a finished sale not yet paid to the seller', [0, 1], 'SELLER_PAYMENT_DUE'],
+  ] as const)('%s stops the delete', async (_name, [inFlight, stillDue], code) => {
+    mock(prisma.transaction.count).mockResolvedValue(0);
+    // Told apart by what each asks for, not by call order.
+    tx.transaction.count.mockImplementation(async ({ where }: { where: { paymentStatus?: unknown } }) =>
+      where.paymentStatus === 'RELEASED' ? stillDue : where.paymentStatus ? inFlight : 0);
+
+    await expect(deleteAccount('seller-1', PASSWORD)).rejects.toMatchObject({ statusCode: 409, code });
+
+    expect(tx.user.delete).not.toHaveBeenCalled();
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.farmerProfile.update).not.toHaveBeenCalled();
   });
 });
 

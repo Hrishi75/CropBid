@@ -5,8 +5,9 @@
 // like viewing all users, suspending accounts, and overseeing transactions.
 // =============================================================================
 
-import { buyerPayable, buyerPaysFreight } from '../utils/freight';
-import { FEES_WHERE, GMV_WHERE, PLATFORM_FEE_PERCENT } from './transaction.service';
+import { buyerPaysFreight } from '../utils/freight';
+import { FEES_WHERE, GMV_WHERE, PLATFORM_FEE_PERCENT, buyerPaid } from './transaction.service';
+import { countPaymentIssues, countSellersToPay } from './money.service';
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../utils/ApiError';
 import { createNotification } from './notification.service';
@@ -373,7 +374,7 @@ export async function getAllTransactions(paymentStatus?: string, limit = 20, off
   return {
     transactions: transactions.map(({ retailOrder, ...t }) => ({
       ...t,
-      buyerPaid: t.retailOrderId ? t.totalAmount : buyerPayable(t),
+      buyerPaid: buyerPaid(t),
       retailOrder: retailOrder && {
         id: retailOrder.id,
         deliveryFee: retailOrder.deliveryFee,
@@ -618,7 +619,7 @@ export async function deleteListing(listingId: string) {
 const LIVE_CONTRACT = { where: { status: { in: ['PROPOSED', 'ACTIVE'] as ('PROPOSED' | 'ACTIVE')[] } } };
 const DELETE_BLOCKER_SELECT = {
   _count: { select: { farmerTransactions: true, buyerTransactions: true, contractsAsBuyer: LIVE_CONTRACT, contractsAsSeller: LIVE_CONTRACT } },
-  wallet: { select: { _count: { select: { entries: true } } } },
+  wallet: { select: { _count: { select: { entries: true, captures: true } } } },
 } as const;
 
 export type UserDeleteBlocker = 'ADMIN' | 'TRANSACTIONS' | 'WALLET' | 'CONTRACTS';
@@ -626,11 +627,12 @@ export type UserDeleteBlocker = 'ADMIN' | 'TRANSACTIONS' | 'WALLET' | 'CONTRACTS
 export function userDeleteBlocker(u: {
   role: string;
   _count: { farmerTransactions: number; buyerTransactions: number; contractsAsBuyer?: number; contractsAsSeller?: number };
-  wallet: { _count: { entries: number } } | null;
+  wallet: { _count: { entries: number; captures?: number } } | null;
 }): UserDeleteBlocker | null {
   if (u.role === 'ADMIN') return 'ADMIN';
   if (u._count.farmerTransactions + u._count.buyerTransactions > 0) return 'TRANSACTIONS';
-  if ((u.wallet?._count.entries ?? 0) > 0) return 'WALLET';
+  // A top-up we recorded but could not credit is their money too.
+  if ((u.wallet?._count.entries ?? 0) + (u.wallet?._count.captures ?? 0) > 0) return 'WALLET';
   if ((u._count.contractsAsBuyer ?? 0) + (u._count.contractsAsSeller ?? 0) > 0) return 'CONTRACTS';
   return null;
 }
@@ -805,7 +807,7 @@ async function collectDemoData(actingAdminId: string, extraEmails: string[]) {
   });
   const bidIds = bids.map((b) => b.id);
 
-  const [shipments, negotiations, notifications, requirements, offers, walletTopUps, paidRetailOrders] = await Promise.all([
+  const [shipments, negotiations, notifications, requirements, offers, walletTopUps, paidRetailOrders, captures, sellerPayments] = await Promise.all([
     prisma.shipment.count({ where: { transactionId: { in: transactionIds } } }),
     prisma.negotiation.count({ where: negotiationWhere(userIds, listingIds, bidIds) }),
     prisma.notification.count({ where: { userId: { in: userIds } } }),
@@ -817,6 +819,19 @@ async function collectDemoData(actingAdminId: string, extraEmails: string[]) {
     // Its own payment row may sit outside the set, above, so the order says so
     // itself.
     prisma.retailOrder.count({ where: { id: { in: retailOrderIds }, paidAt: { not: null } } }),
+    // A capture can be all there is: a payment for the wrong amount, say, marks
+    // nothing above as paid.
+    prisma.paymentCapture.count({
+      where: {
+        OR: [
+          { transactionId: { in: transactionIds } },
+          { retailPaymentId: { in: retailPayments.map((p) => p.id) } },
+          { wallet: { userId: { in: userIds } } },
+        ],
+      },
+    }),
+    // Recording that a demo sale owed nothing is not money.
+    prisma.sellerPayment.count({ where: { transactionId: { in: transactionIds }, amountPaise: { gt: 0 } } }),
   ]);
 
   return {
@@ -841,17 +856,20 @@ async function collectDemoData(actingAdminId: string, extraEmails: string[]) {
       retailPayments: retailPayments.filter((p) => p.razorpayPaymentId != null).length,
       retailOrders: paidRetailOrders,
       walletTopUps,
+      captures,
+      sellerPayments,
     },
   };
 }
 
 // Money against a demo account is a thing for a person to look at, not to
 // tidy away inside a delete transaction.
-function refusePaid(paid: { transactions: number; retailPayments: number; retailOrders: number; walletTopUps: number }) {
-  const total = paid.transactions + paid.retailPayments + paid.retailOrders + paid.walletTopUps;
-  if (total === 0) return;
+function refusePaid(paid: {
+  transactions: number; retailPayments: number; retailOrders: number; walletTopUps: number; captures: number; sellerPayments: number;
+}) {
+  if (Object.values(paid).every((n) => n === 0)) return;
   throw new ApiError(409,
-    `Real payments are attached to this data (${paid.transactions} deals, ${paid.retailPayments} shop payments, ${paid.retailOrders} paid shop orders, ${paid.walletTopUps} wallet top-ups). Nothing was deleted.`);
+    `Real payments are attached to this data (${paid.transactions} deals, ${paid.retailPayments} shop payments, ${paid.retailOrders} paid shop orders, ${paid.walletTopUps} wallet top-ups, ${paid.captures} recorded payments, ${paid.sellerPayments} seller payments). Nothing was deleted.`);
 }
 
 // What the panel shows before anyone presses anything.
@@ -887,7 +905,10 @@ export async function purgeDemoData(actingAdminId: string, extraEmails: string[]
     const walletTopUps = await tx.walletEntry.count({
       where: { wallet: { userId: { in: userIds } }, razorpayPaymentId: { not: null } },
     });
-    if (walletTopUps > 0) refusePaid({ transactions: 0, retailPayments: 0, retailOrders: 0, walletTopUps });
+    const walletCaptures = await tx.paymentCapture.count({ where: { wallet: { userId: { in: userIds } } } });
+    if (walletTopUps + walletCaptures > 0) {
+      refusePaid({ transactions: 0, retailPayments: 0, retailOrders: 0, walletTopUps, captures: walletCaptures, sellerPayments: 0 });
+    }
 
     // SECOND, THE DELETES THEMSELVES CARRY THE RULE. A capture is an UPDATE of
     // a row we already hold the id of, which no lock above covers: under READ
@@ -899,10 +920,16 @@ export async function purgeDemoData(actingAdminId: string, extraEmails: string[]
       throw new ApiError(409, 'A payment landed while this was running, so nothing was deleted. Open the panel again to see what is left.');
     };
 
+    // Each deal and shop payment first, locked, so a capture arriving now waits
+    // and then finds nothing to pay, or is already here and stops this.
+    await tx.$queryRaw`SELECT id FROM "Transaction" WHERE id = ANY(${transactionIds}) ORDER BY id FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "RetailPayment" WHERE id = ANY(${retailPaymentIds}) ORDER BY id FOR UPDATE`;
+
     const shipments = await tx.shipment.deleteMany({ where: { transactionId: { in: transactionIds } } });
+    await tx.sellerPayment.deleteMany({ where: { transactionId: { in: transactionIds }, amountPaise: 0 } });
 
     const transactions = await tx.transaction.deleteMany({
-      where: { id: { in: transactionIds }, razorpayPaymentId: null },
+      where: { id: { in: transactionIds }, razorpayPaymentId: null, captures: { none: {} }, sellerPayment: null },
     });
     if (transactions.count !== transactionIds.length) paidNow();
 
@@ -912,7 +939,7 @@ export async function purgeDemoData(actingAdminId: string, extraEmails: string[]
     // Payments before the orders they cover, and both before the users they
     // point at.
     const retailPayments = await tx.retailPayment.deleteMany({
-      where: { id: { in: retailPaymentIds }, razorpayPaymentId: null },
+      where: { id: { in: retailPaymentIds }, razorpayPaymentId: null, captures: { none: {} } },
     });
     if (retailPayments.count !== retailPaymentIds.length) paidNow();
 
@@ -1363,15 +1390,40 @@ const AWAITING_TRANSPORT = {
   shipment: null,
   // A cancelled or refunded deal is not freight waiting to move. CANCELLED is a
   // shop order called off before payment (§3d); leaving it out made every
-  // cancelled household lot sit in this queue for good.
-  paymentStatus: { notIn: ['REFUNDED', 'CANCELLED'] as ('REFUNDED' | 'CANCELLED')[] },
+  // cancelled household lot sit in this queue for good. A released one has been
+  // delivered, and bookShipment refuses it: if its delivery was never priced,
+  // that is settled in the sellers-to-pay queue.
+  paymentStatus: { notIn: ['REFUNDED', 'CANCELLED', 'RELEASED'] as ('REFUNDED' | 'CANCELLED' | 'RELEASED')[] },
 };
 
 export async function countAttentionItems() {
-  return prisma.transaction.count({ where: AWAITING_TRANSPORT });
+  const [transport, issues, sellers] = await Promise.all([
+    prisma.transaction.count({ where: AWAITING_TRANSPORT }),
+    countPaymentIssues(),
+    countSellersToPay(),
+  ]);
+  return transport + (issues > 0 ? 1 : 0) + (sellers > 0 ? 1 : 0);
+}
+
+// Money first: one line each for the two money queues, which have their own
+// page, so a long one cannot push every delivery off this panel.
+async function moneyAttentionItems() {
+  const [issues, sellers] = await Promise.all([countPaymentIssues(), countSellersToPay()]);
+  const line = (type: string, count: number, desc: string, href: string) => ({
+    type, id: `${count}`, desc, sla: '', cta: 'Open Money', href, transactionId: null, createdAt: null,
+  });
+  return [
+    ...(issues > 0
+      ? [line('PAYMENTS TO CHECK', issues, issues === 1 ? 'payment arrived that needs checking' : 'payments arrived that need checking', '/admin/money')]
+      : []),
+    ...(sellers > 0
+      ? [line('SELLERS TO PAY', sellers, sellers === 1 ? 'finished sale has no seller payment recorded' : 'finished sales have no seller payment recorded', '/admin/money?show=sellers')]
+      : []),
+  ];
 }
 
 export async function getAttentionItems(limit = 20) {
+  const money = await moneyAttentionItems();
   const awaitingTransport = await prisma.transaction.findMany({
     where: AWAITING_TRANSPORT,
     orderBy: { createdAt: 'asc' }, // oldest first: that is the one aging
@@ -1386,7 +1438,7 @@ export async function getAttentionItems(limit = 20) {
 
   const now = Date.now();
 
-  return awaitingTransport.map((tx) => {
+  const deliveries = awaitingTransport.map((tx) => {
     const ageHours = Math.floor((now - tx.createdAt.getTime()) / 3_600_000);
     // A deal where the buyer pays towards delivery needs pricing before the
     // buyer can pay at all, so it is a quote, not yet a booking. Same page.
@@ -1405,4 +1457,6 @@ export async function getAttentionItems(limit = 20) {
       createdAt: tx.createdAt,
     };
   });
+
+  return [...money, ...deliveries];
 }

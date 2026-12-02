@@ -53,6 +53,8 @@ const TYPE_ICONS: Record<string, typeof Bell> = {
   PAYOUT_DETAILS_MISSING: Wallet,
   RETAIL_REFUND_DUE: AlertTriangle,
   RETAIL_OVERPAID: AlertTriangle,
+  PAYMENT_ISSUE: AlertTriangle,
+  REFUND_APPROVED: DollarSign,
 };
 
 // Needs the reader to act (an answer, a payment), so it is marked in ember;
@@ -60,6 +62,7 @@ const TYPE_ICONS: Record<string, typeof Bell> = {
 const ACTION_TYPES = new Set([
   'NEW_BID', 'BID_COUNTERED', 'REQUIREMENT_OFFER', 'REQUIREMENT_OFFER_COUNTERED',
   'SUPPLY_CONTRACT_PROPOSED', 'SUPPLY_CONTRACT_BATCH', 'DEAL_NEEDS_TRANSPORT', 'PAYOUT_DETAILS_MISSING',
+  'PAYMENT_ISSUE', 'RETAIL_OVERPAID',
   // Delivery priced: the buyer can now pay.
   'FREIGHT_QUOTED',
 ]);
@@ -176,6 +179,9 @@ export function NotificationDropdown() {
       // /transactions/:id, and getTransaction() authorises on farmerId/buyerId
       // only, so an admin following it gets a 403 on their own notification.
       navigate(`/admin/logistics/book/${data?.transactionId}`);
+    } else if (notification.type === 'PAYMENT_ISSUE' || notification.type === 'RETAIL_OVERPAID') {
+      // Admins only: money that arrived and needs a person.
+      navigate('/admin/money');
     } else if (notification.type === 'SECURITY_ALERT') {
       // A possible breach: the register is where the 72 hours start.
       navigate('/admin/incidents');

@@ -517,6 +517,8 @@ export interface Shipment {
   status: ShipmentStatus;
   trackingUpdates: TrackingUpdate[];
   proofOfDelivery: string | null;
+  // Household delivery: nobody on the deal pays for the carrier.
+  isShopOrder?: boolean;
   createdAt: string;
   updatedAt: string;
 }

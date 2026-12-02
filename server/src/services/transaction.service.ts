@@ -25,7 +25,7 @@ import { Prisma } from '../generated/prisma/client';
 import type { PaymentStatus } from '../generated/prisma/enums';
 import { ApiError } from '../utils/ApiError';
 import { buyerPayable, buyerPaysFreight, freightShares } from '../utils/freight';
-import { notifyDeliveryUpdate, notifyPaymentReleased } from './notification.helpers';
+import { notifyDeliveryUpdate, notifyPaymentReleased, notifyRefundApproved } from './notification.helpers';
 import { redactTransactionContact, redactTransactionContacts } from './contactVisibility';
 
 export const PLATFORM_FEE_PERCENT = 2.0;
@@ -127,6 +127,11 @@ export function sellerNetAmount(
 // here so the web and the app cannot disagree about a split. `amount` is the
 // quote, or the booked cost on a seller-pays deal booked without one; null
 // while nobody has priced it yet.
+//
+// A HOUSEHOLD LOT NEVER CARRIES FREIGHT, even with a shipment booked for it.
+// The shopper's delivery fee pays for that delivery and CropBid keeps it
+// (CLAUDE.md §3b), so a carrier's cost taken off the shop as well charged it
+// for a delivery it does not pay for.
 export function freightSummary(tx: {
   totalAmount: number;
   platformFeeAmount: number;
@@ -135,7 +140,7 @@ export function freightSummary(tx: {
   retailOrderId?: string | null;
   shipment?: { transportCost?: number | null } | null;
 }) {
-  const amount = tx.freightQuote ?? tx.shipment?.transportCost ?? null;
+  const amount = tx.retailOrderId ? 0 : tx.freightQuote ?? tx.shipment?.transportCost ?? null;
   const shares = freightShares(tx.freightPaidBy, amount);
   return {
     paidBy: tx.freightPaidBy,
@@ -454,26 +459,21 @@ export async function updateDeliveryStatus(
   const cropName = updated.listing?.cropName || 'Crop';
   notifyDeliveryUpdate(notifyUserId, cropName, status, transactionId).catch(() => {});
 
-  // Confirmed means released (above), so the seller is told what they are due.
+  // Confirmed means released (above), so the seller is told what they are due:
+  // the same figure the settlement breakdown shows, worked out by the same
+  // function from the rows as they are now. The release fixed it, because a
+  // carrier can no longer be booked (logistics.service). Null when their share
+  // of delivery was never priced, since a figure without it would be too high.
   if (status === 'CONFIRMED') {
-    // Freight comes out too. This used to quote total minus platform fee while
-    // the settlement breakdown on screen already subtracted transport as well,
-    // so the seller was told two different numbers for the same payout and the
-    // one they saw first was the smaller, correct one.
-    const freight = await prisma.shipment.findUnique({
-      where: { transactionId },
-      select: { transportCost: true },
+    const released = await prisma.transaction.findUniqueOrThrow({
+      where: { id: transactionId },
+      include: { shipment: { select: { transportCost: true } } },
     });
-    notifyPaymentReleased(
-      transaction.farmerId,
-      sellerNetAmount(
-        transaction.totalAmount,
-        transaction.platformFeeAmount,
-        freight?.transportCost ?? transaction.freightQuote,
-        transaction.freightPaidBy,
-      ),
-      transaction.currency, transactionId
-    ).catch(() => {});
+    const priced = freightSummary(released).sellerReceives
+      ?? (released.freightPaidBy === 'BUYER'
+        ? sellerNetAmount(released.totalAmount, released.platformFeeAmount, null, 'BUYER')
+        : null);
+    notifyPaymentReleased(transaction.farmerId, priced, transaction.currency, transactionId).catch(() => {});
   }
 
   return updated;
@@ -530,18 +530,35 @@ export async function refundTransaction(transactionId: string) {
     throw new ApiError(400, 'Can only refund transactions in escrow');
   }
 
-  // CONDITIONAL ON ESCROW IN THE WRITE ITSELF. Read-then-write let a refund
-  // and the buyer confirming delivery both see ESCROW and both write, so the
-  // deal ended RELEASED and REFUNDED in either order, and with manual
-  // transfers both sides could be paid. Whichever lands first wins; the other
-  // is refused. releasePayment holds the same condition.
-  const claimed = await prisma.transaction.updateMany({
-    where: { id: transactionId, paymentStatus: 'ESCROW' },
-    data: { paymentStatus: 'REFUNDED' },
+  // A household lot's shop order fees (delivery and handling) are owed back
+  // once, by the refund that leaves none of its lots unrefunded. The shop
+  // order is locked first, so two of its lots refunded at the same moment
+  // take turns and only the second finds itself last.
+  const fees = await prisma.$transaction(async (tx) => {
+    if (transaction.retailOrderId) {
+      await tx.$queryRaw`SELECT 1 FROM "RetailOrder" WHERE "id" = ${transaction.retailOrderId} FOR UPDATE`;
+    }
+
+    // CONDITIONAL ON ESCROW IN THE WRITE ITSELF. Read-then-write let a refund
+    // and the buyer confirming delivery both see ESCROW and both write, so the
+    // deal ended RELEASED and REFUNDED in either order, and with manual
+    // transfers both sides could be paid. Whichever lands first wins; the other
+    // is refused. releasePayment holds the same condition.
+    const claimed = await tx.transaction.updateMany({
+      where: { id: transactionId, paymentStatus: 'ESCROW' },
+      data: { paymentStatus: 'REFUNDED' },
+    });
+    if (claimed.count === 0) {
+      throw new ApiError(409, 'This deal is no longer in escrow (it may have just been released). Nothing was refunded.');
+    }
+
+    if (!transaction.retailOrderId) return 0;
+    const order = await tx.retailOrder.findUniqueOrThrow({
+      where: { id: transaction.retailOrderId },
+      select: { deliveryFee: true, handlingFee: true, _count: { select: { transactions: { where: { paymentStatus: { not: 'REFUNDED' } } } } } },
+    });
+    return order._count.transactions === 0 ? order.deliveryFee + order.handlingFee : 0;
   });
-  if (claimed.count === 0) {
-    throw new ApiError(409, 'This deal is no longer in escrow (it may have just been released). Nothing was refunded.');
-  }
 
   const updated = await prisma.transaction.findUniqueOrThrow({
     where: { id: transactionId },
@@ -556,7 +573,26 @@ export async function refundTransaction(transactionId: string) {
     },
   });
 
-  return updated;
+  // What this refund owes the buyer, in one figure: the notice and the audit
+  // row both use it, so neither can leave the fees out.
+  const refundOwed = Math.round((buyerPaid(updated) + fees) * 100) / 100;
+  notifyRefundApproved(
+    updated.buyerId, updated.listing.cropName, refundOwed, updated.currency, updated.id, fees > 0,
+  ).catch(() => {});
+
+  return { ...updated, refundOwed, refundFees: fees };
+}
+
+/**
+ * What the buyer paid for this deal, which is what a refund owes them: the
+ * goods plus their share of delivery. A household lot is its goods alone,
+ * because its fees belong to the shop order and are owed back once, when every
+ * lot in it is refunded.
+ */
+export function buyerPaid(tx: {
+  totalAmount: number; freightPaidBy: string; freightQuote: number | null; retailOrderId: string | null;
+}): number {
+  return tx.retailOrderId ? tx.totalAmount : buyerPayable(tx);
 }
 
 // =============================================================================

@@ -273,6 +273,8 @@ async function main() {
   await prisma.waitlist.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.negotiation.deleteMany();
+  await prisma.paymentCapture.deleteMany();
+  await prisma.sellerPayment.deleteMany();
   await prisma.transaction.deleteMany();
   await prisma.retailPayment.deleteMany();
   await prisma.retailOrder.deleteMany();

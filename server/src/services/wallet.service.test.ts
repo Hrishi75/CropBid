@@ -32,7 +32,17 @@ vi.mock('razorpay', () => ({
   default: class { orders = orders; payments = payments; },
 }));
 
+vi.mock('./notification.helpers', () => ({
+  notifyAdminsPaymentIssue: vi.fn(() => Promise.resolve()),
+}));
+
 vi.mock('../lib/prisma', () => {
+  // Not recorded yet, and this report records it. The real rows are tested in
+  // paymentCapture.test.ts.
+  const paymentCapture = {
+    findUnique: vi.fn(() => Promise.resolve(null)),
+    createMany: vi.fn(() => Promise.resolve({ count: 1 })),
+  };
   const wallet = { upsert: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn(), findUnique: vi.fn() };
   const walletEntry = { create: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() };
   const user = { findUnique: vi.fn() };
@@ -41,10 +51,10 @@ vi.mock('../lib/prisma', () => {
   const $queryRaw = vi.fn(() => Promise.resolve([]));
   return {
     prisma: {
-      wallet, walletEntry, user, $queryRaw,
+      wallet, walletEntry, user, paymentCapture, $queryRaw,
       // Runs the callback against the same mocks, so an "interactive
       // transaction" behaves like the real one for the purposes of these tests.
-      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn({ wallet, walletEntry, $queryRaw })),
+      $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn({ wallet, walletEntry, paymentCapture, $queryRaw })),
     },
   };
 });
@@ -68,6 +78,7 @@ function walletAt(balance: number) {
   u.findUnique.mockResolvedValue({ currency: 'INR' });
   w.upsert.mockResolvedValue(current);
   w.findUniqueOrThrow.mockResolvedValue(current);
+  w.findUnique.mockResolvedValue({ ...current, user: { email: 'u1@test.local' } });
   w.update.mockImplementation(({ data }: { data: { balance: number } }) =>
     Promise.resolve({ ...current, balance: data.balance }));
   e.create.mockImplementation(({ data }: { data: object }) => Promise.resolve({ id: 'e1', ...data }));
@@ -91,7 +102,7 @@ describe('the wallet row is locked before it is read', () => {
   it('takes FOR UPDATE before computing the new balance', async () => {
     walletAt(0);
     payments.fetch.mockResolvedValue({
-      order_id: 'order_1', status: 'captured', amount: 50_000, notes: { walletId: 'w1' },
+      id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 50_000, notes: { walletId: 'w1' },
     });
 
     await verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1'));
@@ -108,7 +119,7 @@ describe('the credited amount', () => {
     walletAt(0);
     // Razorpay reports 500 rupees, in paise.
     payments.fetch.mockResolvedValue({
-      order_id: 'order_1', status: 'captured', amount: 50_000, notes: { walletId: 'w1' },
+      id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 50_000, notes: { walletId: 'w1' },
     });
 
     const { wallet } = await verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1'));
@@ -123,7 +134,7 @@ describe('the credited amount', () => {
   it('is refused when the payment was for a different order', async () => {
     walletAt(0);
     payments.fetch.mockResolvedValue({
-      order_id: 'someone_elses_order', status: 'captured', amount: 50_000, notes: {},
+      id: 'pay_1', currency: 'INR', order_id: 'someone_elses_order', status: 'captured', amount: 50_000, notes: {},
     });
 
     await expect(verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1')))
@@ -134,7 +145,7 @@ describe('the credited amount', () => {
   it('is refused when the payment has not been captured', async () => {
     walletAt(0);
     payments.fetch.mockResolvedValue({
-      order_id: 'order_1', status: 'failed', amount: 50_000, notes: { walletId: 'w1' },
+      id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'failed', amount: 50_000, notes: { walletId: 'w1' },
     });
 
     await expect(verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1')))
@@ -169,7 +180,7 @@ describe('a payment that has already been credited', () => {
   it('does not credit twice, and does not read as an error', async () => {
     const current = walletAt(500);
     payments.fetch.mockResolvedValue({
-      order_id: 'order_1', status: 'captured', amount: 50_000, notes: { walletId: 'w1' },
+      id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 50_000, notes: { walletId: 'w1' },
     });
     // The unique index on razorpayPaymentId fires.
     const duplicate = Object.assign(new Error('Unique constraint'), {
@@ -177,7 +188,7 @@ describe('a payment that has already been credited', () => {
     });
     e.create.mockRejectedValue(duplicate);
     w.findUniqueOrThrow.mockResolvedValue(current);
-    e.findUnique.mockResolvedValue({ id: 'e-existing', amount: 500, balanceAfter: 500 });
+    e.findUnique.mockResolvedValue({ id: 'e-existing', walletId: 'w1', amount: 500, balanceAfter: 500 });
 
     const { wallet, entry } = await verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1'));
 
@@ -193,7 +204,7 @@ describe('an order that is not a top-up', () => {
     // A signed payment from any other flow on this account. Its order carries
     // no wallet stamp, and an absent stamp used to mean "no check to do".
     walletAt(0);
-    payments.fetch.mockResolvedValue({ order_id: 'order_1', status: 'captured', amount: 50_000 });
+    payments.fetch.mockResolvedValue({ id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 50_000 });
     orders.fetch.mockResolvedValue({ id: 'order_1', notes: {} });
 
     await expect(verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1')))
@@ -209,7 +220,7 @@ describe('an authorized but uncaptured payment', () => {
     // arrived.
     walletAt(0);
     payments.fetch.mockResolvedValue({
-      order_id: 'order_1', status: 'authorized', amount: 50_000,
+      id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'authorized', amount: 50_000,
     });
 
     await expect(verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1')))
@@ -223,7 +234,7 @@ describe("somebody else's payment", () => {
     // The order id, payment id and signature all reach the browser, so none of
     // them is a secret. What stops the replay is the walletId on the order.
     walletAt(0);
-    payments.fetch.mockResolvedValue({ order_id: 'order_1', status: 'captured', amount: 500_000 });
+    payments.fetch.mockResolvedValue({ id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 500_000 });
     // The binding lives on the ORDER. Razorpay does not copy order notes onto
     // the payment, so checking the payment found nothing and let this through.
     orders.fetch.mockResolvedValue({
@@ -267,7 +278,7 @@ describe('rounding', () => {
     // 0.1 + 0.2 is 0.30000000000000004 in IEEE 754. Persisted, it compounds.
     walletAt(0.1);
     payments.fetch.mockResolvedValue({
-      order_id: 'order_1', status: 'captured', amount: 20, notes: { walletId: 'w1' },
+      id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 20, notes: { walletId: 'w1' },
     });
 
     const { wallet } = await verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1'));
@@ -278,7 +289,7 @@ describe('rounding', () => {
   it('writes the same figure to the ledger row and the balance', async () => {
     walletAt(10.005);
     payments.fetch.mockResolvedValue({
-      order_id: 'order_1', status: 'captured', amount: 1_000, notes: { walletId: 'w1' },
+      id: 'pay_1', currency: 'INR', order_id: 'order_1', status: 'captured', amount: 1_000, notes: { walletId: 'w1' },
     });
 
     const { wallet, entry } = await verifyTopup('u1', 'order_1', 'pay_1', sign('order_1', 'pay_1'));

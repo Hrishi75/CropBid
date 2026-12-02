@@ -137,6 +137,7 @@ const AdminPartners = lazyPage(() => import('../pages/admin/AdminPartners'), 'Ad
 const AdminListings = lazyPage(() => import('../pages/admin/AdminListings'), 'AdminListings');
 const AdminTransactions = lazyPage(() => import('../pages/admin/AdminTransactions'), 'AdminTransactions');
 const AdminEnquiries = lazyPage(() => import('../pages/admin/AdminEnquiries'), 'AdminEnquiries');
+const AdminMoney = lazyPage(() => import('../pages/admin/AdminMoney'), 'AdminMoney');
 const AdminCredit = lazyPage(() => import('../pages/admin/AdminCredit'), 'AdminCredit');
 const AdminIncidents = lazyPage(() => import('../pages/admin/AdminIncidents'), 'AdminIncidents');
 const AdminInputs = lazyPage(() => import('../pages/admin/AdminInputs'), 'AdminInputs');
@@ -683,6 +684,14 @@ export function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={['ADMIN']}>
             <AdminEnquiries />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/money"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AdminMoney />
           </ProtectedRoute>
         }
       />
