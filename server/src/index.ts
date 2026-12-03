@@ -21,6 +21,7 @@ import { purgeExpiredSignInData } from './services/retention.service';
 import { countSealedPayoutDetails, encryptStoredPayoutDetails } from './services/payoutDetails';
 import { assertEncryptionKeyValid, isEncryptionConfigured } from './utils/fieldCrypto';
 import { warmRates } from './services/rates.service';
+import { assertPaymentAccountValid } from './payments';
 import { repostDueRequirements } from './services/requirement.service';
 import { createDueBatches } from './services/supplyContract.service';
 
@@ -58,6 +59,8 @@ void clearPlaintextRefreshTokens()
 // With no key and nothing encrypted yet, it is said out loud and nothing else.
 // Otherwise the rows still stored in the clear are encrypted.
 assertEncryptionKeyValid();
+// An unknown PAYMENT_ACCOUNT stops the boot; a blank one only warns.
+assertPaymentAccountValid();
 // With no key, the check has to finish before the server takes a request: a
 // request served first could read a sealed row it cannot open, or store a
 // re-saved one in the clear. A check that cannot run stops the boot too

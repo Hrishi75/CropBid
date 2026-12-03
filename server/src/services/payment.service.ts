@@ -1,6 +1,13 @@
 // =============================================================================
-// Payment Service — Razorpay (capture-only)
+// Payment Service (capture-only)
 // =============================================================================
+// No provider's library or API is called from here: everything goes through a
+// PaymentAdapter (src/payments). The endpoints below are the ones today's
+// website and app use, and they speak Razorpay's checkout (a key id, an order
+// id, a signed result, the razorpay* columns), so they open checkouts only
+// while the active account is LEGACY_ACCOUNT. The shared payment page (design
+// step 3) is what opens payments for any account.
+//
 // FLOW (capture-only, dev-first):
 //   1. Bid accepted        → Transaction created with paymentStatus AWAITING_PAYMENT
 //   2. Buyer clicks "Pay"  → createOrder() creates a Razorpay Order, stores its id
@@ -33,39 +40,26 @@
 // a shop's items piecemeal and skips its delivery fee.
 // =============================================================================
 
-import crypto, { randomUUID } from 'crypto';
-import { signatureMatches } from '../utils/signature';
-import Razorpay from 'razorpay';
+import { randomUUID } from 'crypto';
 import { prisma } from '../lib/prisma';
-import { config } from '../config';
 import { ApiError } from '../utils/ApiError';
 import { notifyAdminsRetailOverpaid, notifySellersMissingPayoutDetails } from './notification.helpers';
 import { buyerPayable, buyerPaysFreight } from '../utils/freight';
 import type { PaymentIssue, Transaction } from '../generated/prisma/client';
 import {
-  alertPaymentIssue, findCapture, paymentIssueError, readPayment, saveCapture, saveUnknownCapture, toPaise,
+  alertPaymentIssue, findCapture, isCaptured, paymentIssueError, saveCapture, saveUnknownCapture, toPaise,
   type CapturedPayment,
 } from './paymentCapture.service';
+import {
+  LEGACY_ACCOUNT, legacyCheckoutPayments, newCheckoutRef, paymentsFor, type PaymentAdapter, type VerifiedEvent,
+} from '../payments';
 import { recordTopup } from './wallet.service';
-
-// Single shared client. Null when keys are not configured so the rest of the app
-// still boots (payments simply return 503).
-const razorpay = config.razorpay.keyId && config.razorpay.keySecret
-  ? new Razorpay({ key_id: config.razorpay.keyId, key_secret: config.razorpay.keySecret })
-  : null;
-
-function requireRazorpay(): Razorpay {
-  if (!razorpay) {
-    throw new ApiError(503, 'Payments are not configured (missing RAZORPAY_KEY_ID/SECRET)');
-  }
-  return razorpay;
-}
 
 // =============================================================================
 // CREATE ORDER — Buyer initiates payment for a transaction
 // =============================================================================
 export async function createOrder(transactionId: string, userId: string) {
-  const client = requireRazorpay();
+  const pay = legacyCheckoutPayments();
 
   const transaction = await prisma.transaction.findUnique({
     where: { id: transactionId },
@@ -93,25 +87,27 @@ export async function createOrder(transactionId: string, userId: string) {
   // and clicked Pay again), reuse it. Minting a fresh order would orphan the first
   // one — a webhook for it could no longer be matched back to this transaction.
   if (transaction.razorpayOrderId) {
+    const checkout = await pay.reopenCheckout(transaction.razorpayOrderId);
     return {
       orderId: transaction.razorpayOrderId,
       amount: amountInSubunits,
       currency: transaction.currency,
-      keyId: config.razorpay.keyId,
+      keyId: checkout.data.keyId,
       transactionId: transaction.id,
     };
   }
 
-  const order = await client.orders.create({
-    amount: amountInSubunits,
-    currency: transaction.currency, // INR works in Razorpay test mode out of the box
-    // A new receipt each time. Razorpay refuses a receipt it has seen, and this
-    // used to be the deal's id: if Razorpay made the order but we failed to
-    // store it, every retry was refused and the buyer could never pay. An order
-    // we did not store is unpayable, since nobody was given its id, and the
-    // notes still say which deal it was for. Hyphens out: the limit is 40.
-    receipt: randomUUID().replace(/-/g, ''),
-    notes: { transactionId: transaction.id, buyerId: transaction.buyerId },
+  const order = await pay.createCheckout({
+    amountPaise: BigInt(amountInSubunits),
+    currency: transaction.currency,
+    // A new reference each time. Razorpay refuses a receipt it has seen, and
+    // this used to be the deal's id: if Razorpay made the order but we failed
+    // to store it, every retry was refused and the buyer could never pay. An
+    // order we did not store is unpayable, since nobody was given its id, and
+    // the tags still say which deal it was for.
+    ourRef: newCheckoutRef(),
+    customer: { id: transaction.buyerId },
+    tags: { transactionId: transaction.id, buyerId: transaction.buyerId },
   });
 
   // Conditional on the quote this order was priced with: ops correcting the
@@ -125,18 +121,19 @@ export async function createOrder(transactionId: string, userId: string) {
       paymentStatus: 'AWAITING_PAYMENT',
       freightQuote: transaction.freightQuote,
     },
-    data: { razorpayOrderId: order.id },
+    data: { razorpayOrderId: order.providerOrderId },
   });
   if (stored.count === 0) {
     // A second Pay pressed at the same moment got its order stored first: hand
     // that one back, as the reuse branch above would have.
     const now = await prisma.transaction.findUnique({ where: { id: transaction.id } });
     if (now?.razorpayOrderId && now.paymentStatus === 'AWAITING_PAYMENT' && now.freightQuote === transaction.freightQuote) {
+      const checkout = await pay.reopenCheckout(now.razorpayOrderId);
       return {
         orderId: now.razorpayOrderId,
         amount: amountInSubunits,
         currency: now.currency,
-        keyId: config.razorpay.keyId,
+        keyId: checkout.data.keyId,
         transactionId: now.id,
       };
     }
@@ -145,10 +142,10 @@ export async function createOrder(transactionId: string, userId: string) {
 
   // keyId is returned so the client can open Checkout without hardcoding it.
   return {
-    orderId: order.id,
+    orderId: order.providerOrderId,
     amount: amountInSubunits,
     currency: transaction.currency,
-    keyId: config.razorpay.keyId,
+    keyId: order.checkout.data.keyId,
     transactionId: transaction.id,
   };
 }
@@ -168,7 +165,7 @@ export async function createRetailPayment(
   userId: string,
   viaTransactionId?: string,
 ) {
-  const client = requireRazorpay();
+  const pay = legacyCheckoutPayments();
 
   const ids = [...new Set(retailOrderIds)];
   if (ids.length === 0) throw new ApiError(400, 'Nothing to pay for');
@@ -199,11 +196,11 @@ export async function createRetailPayment(
   // Money is a Float across the schema; round the sum to paise once.
   const amount = Math.round(orders.reduce((sum, o) => sum + o.totalAmount, 0) * 100) / 100;
   const amountInSubunits = Math.round(amount * 100);
-  const answer = (paymentId: string, razorpayOrderId: string) => ({
+  const answer = (paymentId: string, razorpayOrderId: string, keyId: string) => ({
     orderId: razorpayOrderId,
     amount: amountInSubunits,
     currency,
-    keyId: config.razorpay.keyId,
+    keyId,
     retailPaymentId: paymentId,
     retailOrderIds: ids,
     ...(viaTransactionId ? { transactionId: viaTransactionId } : {}),
@@ -253,16 +250,20 @@ export async function createRetailPayment(
       p.orders.length === ids.length
       && p.orders.every((o) => ids.includes(o.id))
       && p.amount === amount);
-    if (same) return answer(same.id, same.razorpayOrderId!);
+    if (same) {
+      const checkout = await pay.reopenCheckout(same.razorpayOrderId!);
+      return answer(same.id, same.razorpayOrderId!, checkout.data.keyId);
+    }
 
-    // Razorpay first, then the row, so a failed call leaves nothing behind: a
-    // payment row always has the order it names.
+    // The provider first, then the row, so a failed call leaves nothing behind:
+    // a payment row always has the order it names.
     const paymentId = randomUUID();
-    const rzp = await client.orders.create({
-      amount: amountInSubunits,
+    const order = await pay.createCheckout({
+      amountPaise: BigInt(amountInSubunits),
       currency,
-      receipt: paymentId,
-      notes: { retailPaymentId: paymentId, buyerId: userId },
+      ourRef: paymentId.replace(/-/g, ''),
+      customer: { id: userId },
+      tags: { retailPaymentId: paymentId, buyerId: userId },
     });
 
     await tx.retailPayment.create({
@@ -271,12 +272,12 @@ export async function createRetailPayment(
         buyerId: userId,
         amount,
         currency,
-        razorpayOrderId: rzp.id,
+        razorpayOrderId: order.providerOrderId,
         orders: { connect: ids.map((id) => ({ id })) },
       },
     });
 
-    return answer(paymentId, rzp.id);
+    return answer(paymentId, order.providerOrderId, order.checkout.data.keyId);
   }, {
     // Razorpay's client gives up long before this; the room is for a slow
     // reply, not for a hung one.
@@ -285,15 +286,13 @@ export async function createRetailPayment(
   });
 }
 
-// Razorpay signs the handshake as HMAC_SHA256(order_id + "|" + payment_id, secret).
-function checkoutSignatureValid(orderId: string, paymentId: string, signature: string): boolean {
-  const expected = crypto
-    .createHmac('sha256', config.razorpay.keySecret)
-    .update(`${orderId}|${paymentId}`)
-    .digest('hex');
-
-  // Constant-time, and safe on a signature of the wrong byte length.
-  return signatureMatches(expected, signature);
+// The checkout result these clients send, checked by the adapter. True only
+// when it is genuine; it still proves nothing about the money.
+function browserResultValid(pay: PaymentAdapter, orderId: string, paymentId: string, signature: string): boolean {
+  const result = pay.readBrowserResult({
+    razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature,
+  });
+  return result?.providerOrderId === orderId && result.paymentId === paymentId;
 }
 
 // =============================================================================
@@ -308,25 +307,28 @@ function checkoutSignatureValid(orderId: string, paymentId: string, signature: s
 // the money may be on its way, and the webhook records it when it arrives.
 const PAYMENT_PENDING = 'We are still confirming your payment. Please do not pay again. Check back in a few minutes.';
 
-async function fetchCaptured(client: Razorpay, orderId: string, paymentId: string): Promise<CapturedPayment> {
-  const payment = await client.payments.fetch(paymentId).catch((err: { statusCode?: number } | undefined) => {
-    console.error(`Could not check payment ${paymentId} with Razorpay:`, err?.statusCode ?? 'no response');
+async function fetchCaptured(pay: PaymentAdapter, orderId: string, paymentId: string): Promise<CapturedPayment> {
+  const payment = await pay.getPayment(orderId, paymentId).catch((err: unknown) => {
+    // A wrong order or an unreadable reply is a refusal; anything else is the
+    // provider not answering, and the money may still be on its way.
+    if (err instanceof ApiError && err.statusCode === 400) throw err;
     throw new ApiError(503, PAYMENT_PENDING, 'PAYMENT_PENDING');
   });
 
-  if (payment.order_id !== orderId) {
-    throw new ApiError(400, 'This payment belongs to a different order');
+  switch (payment.state) {
+    case 'CAPTURED':
+      return payment as CapturedPayment;
+    case 'REFUNDED':
+      throw new ApiError(409, 'This payment was refunded, so your order is not paid.', 'PAYMENT_NOT_CAPTURED');
+    case 'NOT_PAID':
+      throw new ApiError(409, 'This payment did not go through. If money left your account, wait before paying again: your bank may still confirm it.', 'PAYMENT_NOT_CAPTURED');
+    default:
+      // PENDING, and a status the adapter does not know: never paid, never failed.
+      if (payment.state === 'UNRESOLVED') {
+        console.error(`Payment ${payment.id} on ${payment.account} has an unknown status: ${payment.providerStatus}`);
+      }
+      throw new ApiError(409, PAYMENT_PENDING, 'PAYMENT_PENDING');
   }
-  if (payment.status === 'created' || payment.status === 'authorized') {
-    throw new ApiError(409, PAYMENT_PENDING, 'PAYMENT_PENDING');
-  }
-  if (payment.status === 'refunded') {
-    throw new ApiError(409, 'This payment was refunded, so your order is not paid.', 'PAYMENT_NOT_CAPTURED');
-  }
-  if (payment.status !== 'captured') {
-    throw new ApiError(409, 'This payment did not go through. If money left your account, wait before paying again: your bank may still confirm it.', 'PAYMENT_NOT_CAPTURED');
-  }
-  return readPayment(payment);
 }
 
 export async function verifyPayment(
@@ -335,7 +337,9 @@ export async function verifyPayment(
   paymentId: string,
   signature: string
 ) {
-  const client = requireRazorpay();
+  // A result for an order in the razorpay* columns, so the account those
+  // columns belong to, whichever account is active now.
+  const pay = paymentsFor(LEGACY_ACCOUNT);
 
   const transaction = await prisma.transaction.findUnique({
     where: { razorpayOrderId: orderId },
@@ -345,12 +349,12 @@ export async function verifyPayment(
     if (transaction.buyerId !== userId) {
       throw new ApiError(403, 'Only the buyer can confirm this payment');
     }
-    if (!checkoutSignatureValid(orderId, paymentId, signature)) {
+    if (!browserResultValid(pay, orderId, paymentId, signature)) {
       throw new ApiError(400, 'Payment signature verification failed');
     }
     // The webhook got here first: answer from what it recorded, without asking
-    // Razorpay again, and the same way this page would have.
-    const earlier = await findCapture(prisma, paymentId);
+    // the provider again, and the same way this page would have.
+    const earlier = await findCapture(prisma, pay.account, paymentId);
     if (earlier?.transactionId === transaction.id) {
       if (earlier.issue) throw paymentIssueError(earlier.issue);
       return { kind: 'transaction' as const, transaction };
@@ -359,7 +363,7 @@ export async function verifyPayment(
       // Paid before captures were recorded.
       return { kind: 'transaction' as const, transaction };
     }
-    const recorded = await recordTradeCapture(transaction.id, await fetchCaptured(client, orderId, paymentId));
+    const recorded = await recordTradeCapture(transaction.id, await fetchCaptured(pay, orderId, paymentId));
     if (recorded.issue) throw paymentIssueError(recorded.issue);
     return { kind: 'transaction' as const, transaction: recorded.transaction };
   }
@@ -371,14 +375,14 @@ export async function verifyPayment(
   if (retailPayment.buyerId !== userId) {
     throw new ApiError(403, 'Only the buyer can confirm this payment');
   }
-  if (!checkoutSignatureValid(orderId, paymentId, signature)) {
+  if (!browserResultValid(pay, orderId, paymentId, signature)) {
     throw new ApiError(400, 'Payment signature verification failed');
   }
   // The webhook got here first. Its record decides the answer, not the
   // payment row: a payment for orders that were all cancelled still stamps
   // the row as paid, and answering from that told the shopper it bought
   // something (review caught it).
-  const earlier = await findCapture(prisma, paymentId);
+  const earlier = await findCapture(prisma, pay.account, paymentId);
   if (earlier?.retailPaymentId === retailPayment.id) {
     if (earlier.issue && earlier.issueAmountPaise === earlier.amountPaise) throw paymentIssueError(earlier.issue);
     return { kind: 'retailPayment' as const, retailPayment: await readCapturedRetailPayment(retailPayment.id) };
@@ -387,7 +391,7 @@ export async function verifyPayment(
     // Paid before captures were recorded.
     return { kind: 'retailPayment' as const, retailPayment: await readCapturedRetailPayment(retailPayment.id) };
   }
-  const recorded = await recordRetailCapture(retailPayment.id, await fetchCaptured(client, orderId, paymentId));
+  const recorded = await recordRetailCapture(retailPayment.id, await fetchCaptured(pay, orderId, paymentId));
   // Only when the money paid for nothing. A basket where one order was already
   // paid still paid for the rest, so the shopper sees their orders.
   if (recorded.issue && recorded.paidNothing) throw paymentIssueError(recorded.issue);
@@ -397,43 +401,38 @@ export async function verifyPayment(
 // =============================================================================
 // WEBHOOK — Server-to-server confirmation (source of truth)
 // =============================================================================
-// Razorpay signs the RAW request body with the webhook secret. We must verify
-// against the exact bytes received (see app.ts: express.raw on this route).
-export async function handleWebhook(rawBody: Buffer, signature: string | undefined) {
-  if (!config.razorpay.webhookSecret) {
-    throw new ApiError(503, 'Webhook secret not configured');
+// `account` is the account the webhook URL names, never the active one: a
+// late payment for an account we moved away from still lands on its own
+// account's secret and records. The adapter checks the signature against the
+// exact bytes received (see app.ts: express.raw on this route).
+export async function handleWebhook(
+  account: string,
+  rawBody: Buffer,
+  header: (name: string) => string | undefined,
+): Promise<{ received: true }> {
+  const event: VerifiedEvent = paymentsFor(account).readWebhook(rawBody, header);
+
+  // Successful captures only. The body is signed, so the amount and currency
+  // on it are the provider's own. A failed try changes nothing: the buyer may
+  // still pay, and the bank may still confirm.
+  if (event.kind === 'PAYMENT' && isCaptured(event.payment)) {
+    await recordWebhookCapture(event.payment);
   }
-  if (!signature) throw new ApiError(400, 'Missing webhook signature');
-
-  const expected = crypto
-    .createHmac('sha256', config.razorpay.webhookSecret)
-    .update(rawBody)
-    .digest('hex');
-
-  const valid = signatureMatches(expected, signature);
-
-  if (!valid) throw new ApiError(400, 'Invalid webhook signature');
-
-  const event = JSON.parse(rawBody.toString('utf8'));
-
-  // Successful captures only. The body is signed, so the amount and currency on
-  // it are Razorpay's own.
-  if (event?.event === 'payment.captured' || event?.event === 'order.paid') {
-    await recordWebhookCapture(readPayment(event?.payload?.payment?.entity));
-  }
-
   return { received: true };
 }
 
 // Place a captured payment: a trade deal, a basket, a wallet top-up, or none of
-// them. If we cannot find out which, throwing makes Razorpay send it again,
-// where answering "received" would lose it.
+// them. If we cannot find out which, throwing makes the provider send it
+// again, where answering "received" would lose it.
 async function recordWebhookCapture(payment: CapturedPayment): Promise<void> {
-  if (await findCapture(prisma, payment.id)) return;
-  if (!payment.orderId) return saveUnknownCapture(payment);
+  if (await findCapture(prisma, payment.account, payment.id)) return;
+  // Deals, baskets and top-ups only know orders of the account the razorpay*
+  // columns belong to. Until payment attempts are recorded for any account
+  // (design step 1), money through another account is kept for an admin.
+  if (!payment.providerOrderId || payment.account !== LEGACY_ACCOUNT) return saveUnknownCapture(payment);
 
   const transaction = await prisma.transaction.findUnique({
-    where: { razorpayOrderId: payment.orderId },
+    where: { razorpayOrderId: payment.providerOrderId },
     select: { id: true },
   });
   if (transaction) {
@@ -442,7 +441,7 @@ async function recordWebhookCapture(payment: CapturedPayment): Promise<void> {
   }
 
   const retailPayment = await prisma.retailPayment.findUnique({
-    where: { razorpayOrderId: payment.orderId },
+    where: { razorpayOrderId: payment.providerOrderId },
     select: { id: true },
   });
   if (retailPayment) {
@@ -450,27 +449,19 @@ async function recordWebhookCapture(payment: CapturedPayment): Promise<void> {
     return;
   }
 
-  // A top-up has no row of its own until it is credited: its order's notes say
+  // A top-up has no row of its own until it is credited: its order's tags say
   // whose wallet it is for. Without this, a top-up whose browser closed early
-  // was paid for and never credited.
-  const order = await findRazorpayOrder(payment.orderId);
-  if (order?.notes?.kind === 'wallet_topup' && order.notes.walletId != null) {
-    await recordTopup(payment, String(order.notes.walletId));
+  // was paid for and never credited. Null only when the provider says there is
+  // no such order; anything else throws and the webhook is sent again.
+  const order = await paymentsFor(payment.account).findCheckout(payment.providerOrderId).catch((err: unknown) => {
+    if (err instanceof ApiError && err.statusCode === 400) return null;
+    throw new ApiError(503, 'Could not check what this payment was for');
+  });
+  if (order?.tags.kind === 'wallet_topup' && order.tags.walletId) {
+    await recordTopup(payment, order.tags.walletId);
     return;
   }
   await saveUnknownCapture(payment);
-}
-
-/** Null only when Razorpay says there is no such order. Anything else throws. */
-async function findRazorpayOrder(orderId: string) {
-  const client = requireRazorpay();
-  try {
-    return await client.orders.fetch(orderId);
-  } catch (err) {
-    const status = (err as { statusCode?: number })?.statusCode;
-    if (status === 400 || status === 404) return null;
-    throw new ApiError(503, 'Could not check what this payment was for');
-  }
 }
 
 // =============================================================================
@@ -488,7 +479,7 @@ async function recordTradeCapture(
     const deal = await tx.transaction.findUnique({ where: { id: transactionId } });
     if (!deal) throw new ApiError(404, 'Transaction not found');
 
-    const recorded = await findCapture(tx, payment.id);
+    const recorded = await findCapture(tx, payment.account, payment.id);
     if (recorded) return { transaction: deal, issue: recorded.issue, isNew: false };
 
     const issue = tradeCaptureIssue(deal, payment);
@@ -566,7 +557,7 @@ async function recordRetailCapture(
       },
     });
 
-    const recorded = await findCapture(tx, captured.id);
+    const recorded = await findCapture(tx, captured.account, captured.id);
     if (recorded) {
       return { payment, refundDue: 0, isNew: false, issue: recorded.issue, paidNothing: recorded.issueAmountPaise === recorded.amountPaise };
     }

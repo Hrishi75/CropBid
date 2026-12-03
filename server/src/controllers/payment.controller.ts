@@ -1,11 +1,12 @@
 // =============================================================================
-// Payment Controller — HTTP layer for Razorpay (capture-only)
+// Payment Controller: HTTP layer for payments (capture-only)
 // =============================================================================
 
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import * as paymentService from '../services/payment.service';
 import { auditFromRequest } from '../services/audit.service';
+import { LEGACY_ACCOUNT } from '../payments';
 
 // POST /api/payments/order: the buyer opens a Razorpay order for a trade deal,
 // or for one or more retail shop orders paid together. A retail lot's
@@ -94,13 +95,18 @@ export async function verifyPayment(req: Request, res: Response, next: NextFunct
   }
 }
 
-// POST /api/payments/webhook — Razorpay server-to-server callback.
-// No auth (Razorpay can't send a JWT); authenticity comes from the HMAC signature.
-// req.body is a raw Buffer here (see express.raw mount in app.ts).
+// POST /api/payments/webhook/:account: a provider's server-to-server callback.
+// No auth (a provider can't send a JWT); authenticity comes from the account's
+// own signature, checked by its adapter. req.body is a raw Buffer here (see
+// express.raw mount in app.ts). The account comes from the URL, never from the
+// active setting, so a late payment for an old account still records.
+//
+// POST /api/payments/webhook (no account) is the URL the Razorpay dashboard
+// already holds, so it stays the Razorpay account's.
 export async function webhook(req: Request, res: Response, next: NextFunction) {
   try {
-    const signature = req.header('x-razorpay-signature');
-    const result = await paymentService.handleWebhook(req.body as Buffer, signature);
+    const account = typeof req.params.account === 'string' ? req.params.account : LEGACY_ACCOUNT;
+    const result = await paymentService.handleWebhook(account, req.body as Buffer, (name) => req.header(name));
     res.json(result);
   } catch (error) {
     next(error);
