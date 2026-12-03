@@ -86,6 +86,11 @@ function harness(): ContractHarness & { calls: Call[] } {
       });
       return id;
     },
+    settle(paymentId, state) {
+      const p = payments.get(paymentId)!;
+      p.payment_status = STATUS[state];
+      p.is_captured = state === 'captured';
+    },
     webhook(paymentId) {
       const p = payments.get(paymentId)!;
       const type = p.payment_status === 'SUCCESS' ? 'PAYMENT_SUCCESS_WEBHOOK' : 'PAYMENT_FAILED_WEBHOOK';

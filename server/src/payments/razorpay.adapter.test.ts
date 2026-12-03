@@ -21,6 +21,7 @@ function harness(): ContractHarness {
   const payments = new Map<string, Record<string, unknown>>();
   let down = false;
   let n = 0;
+  let events = 0;
   const fail = () => Promise.reject(Object.assign(new Error('timeout'), { statusCode: 504 }));
 
   const client: RazorpayClient = {
@@ -76,13 +77,22 @@ function harness(): ContractHarness {
       });
       return id;
     },
+    settle(paymentId, state) {
+      const p = payments.get(paymentId)!;
+      p.status = STATUS[state];
+      p.captured = state === 'captured';
+    },
     webhook(paymentId) {
       const entity = payments.get(paymentId)!;
+      // Razorpay names the event after the payment's status, and gives every
+      // event its own id.
+      const event = entity.status === 'captured' ? 'payment.captured' : `payment.${entity.status}`;
+      events += 1;
       const raw = Buffer.from(JSON.stringify({
-        entity: 'event', account_id: 'acc_test', event: 'payment.captured', contains: ['payment'],
-        payload: { payment: { entity } }, created_at: 1_765_000_000,
+        entity: 'event', account_id: 'acc_test', event, contains: ['payment'],
+        payload: { payment: { entity } }, created_at: 1_765_000_000 + events,
       }));
-      return { raw, headers: { 'x-razorpay-signature': sign(raw), 'x-razorpay-event-id': `evt_${paymentId}` } };
+      return { raw, headers: { 'x-razorpay-signature': sign(raw), 'x-razorpay-event-id': `evt_${events}${testRef().slice(-6)}` } };
     },
     otherEvent() {
       const raw = Buffer.from(JSON.stringify({ entity: 'event', event: 'refund.created', payload: {} }));

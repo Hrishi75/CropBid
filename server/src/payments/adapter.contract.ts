@@ -23,6 +23,8 @@ export interface ContractHarness {
   secrets: string[];
   /** The provider now holds a payment against this order. Returns its id. */
   pay(providerOrderId: string, opts?: { state?: SimState; amountPaise?: bigint; currency?: string }): string;
+  /** The provider moves a payment it already holds to another state. */
+  settle(paymentId: string, state: SimState): void;
   /** A webhook for that payment, signed as the provider would sign it. */
   webhook(paymentId: string): { raw: Buffer; headers: Record<string, string> };
   /** A signed webhook about something other than a payment. */
@@ -169,10 +171,14 @@ export function runAdapterContract(name: string, make: () => ContractHarness) {
     it('gives a later status of the same payment a different event key', async () => {
       const h = make();
       const { providerOrderId } = await open(h);
-      const pending = h.pay(providerOrderId, { state: 'pending' });
-      const captured = h.pay(providerOrderId);
-      const a = h.adapter.readWebhook(h.webhook(pending).raw, headerOf(h.webhook(pending).headers));
-      const b = h.adapter.readWebhook(h.webhook(captured).raw, headerOf(h.webhook(captured).headers));
+      const id = h.pay(providerOrderId, { state: 'pending' });
+      const first = h.webhook(id);
+      h.settle(id, 'captured');
+      const later = h.webhook(id);
+      const a = h.adapter.readWebhook(first.raw, headerOf(first.headers));
+      const b = h.adapter.readWebhook(later.raw, headerOf(later.headers));
+      expect(b.kind === 'PAYMENT' && b.payment.id).toBe(id);
+      expect(b.kind === 'PAYMENT' && b.payment.state).toBe('CAPTURED');
       expect(a.eventKey).not.toBe(b.eventKey);
     });
 

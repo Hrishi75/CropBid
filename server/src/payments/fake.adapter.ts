@@ -26,6 +26,8 @@ interface FakePayment { ref: string; order: string; rupees: string; currency: st
 export interface FakeProvider extends PaymentAdapter {
   /** Test hook: a payment the provider now holds. */
   pay(orderId: string, opts: { rupees?: string; word?: string; currency?: string }): string;
+  /** Test hook: move a payment the provider holds to another status word. */
+  settle(paymentRef: string, word: string): void;
   /** Test hook: a webhook as this provider would send it. */
   webhook(paymentRef: string, opts?: { secret?: string }): { raw: Buffer; headers: Record<string, string> };
   /** Test hook: make every call fail as if the provider were down. */
@@ -101,6 +103,12 @@ export function createFakeAdapter(account = 'fake', secret = 'fake-secret'): Fak
       const body = JSON.parse(raw.toString('utf8')) as { what: string; payment: FakePayment };
       if (body.what !== 'money') return { kind: 'IGNORED', eventKey: `${body.what}`, type: body.what };
       return { kind: 'PAYMENT', eventKey: `${body.payment.ref}:${body.payment.word}`, payment: read(body.payment) };
+    },
+
+    settle(paymentRef, word) {
+      const p = payments.get(paymentRef);
+      if (!p) throw new Error(`No fake payment ${paymentRef}`);
+      p.word = word;
     },
 
     pay(orderId, opts) {

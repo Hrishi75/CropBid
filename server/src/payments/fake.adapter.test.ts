@@ -22,6 +22,7 @@ function harness(): ContractHarness {
       rupees: opts.amountPaise === undefined ? undefined : rupeesText(opts.amountPaise),
       currency: opts.currency?.toUpperCase(),
     }),
+    settle: (id, state) => fake.settle(id, WORD[state]),
     webhook: (id) => fake.webhook(id),
     otherEvent: () => {
       const raw = Buffer.from(JSON.stringify({ what: 'hello' }));
