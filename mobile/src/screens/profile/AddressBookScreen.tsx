@@ -270,72 +270,77 @@ function AddressEditor({
   return (
     <Modal visible={open} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.sheetWrap}>
-        <KeyboardAvoidingView behavior="padding">
-          <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+        {/* The sheet may not fit above the keyboard on a short phone: it
+            shrinks to the space left, below the status bar, and its fields
+            scroll, so none is pushed off the top. */}
+        <KeyboardAvoidingView behavior="padding" style={styles.sheetKeyboard}>
+          <View style={[styles.sheet, { marginTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
             <View style={styles.grabber} />
-            <Text style={styles.sheetTitle}>
-              {address ? t('Edit address') : t('Add an address')}
-            </Text>
+            <ScrollView style={styles.sheetScroll} keyboardShouldPersistTaps="handled" bounces={false}>
+              <Text style={styles.sheetTitle}>
+                {address ? t('Edit address') : t('Add an address')}
+              </Text>
 
-            <Text style={styles.field}>{t('Name it')}</Text>
-            <TextInput
-              value={label}
-              onChangeText={setLabel}
-              placeholder={t('Home, Office, Mum\'s place')}
-              placeholderTextColor={design.ink3}
-              style={styles.input}
-              maxLength={40}
-            />
+              <Text style={styles.field}>{t('Name it')}</Text>
+              <TextInput
+                value={label}
+                onChangeText={setLabel}
+                placeholder={t('Home, Office, Mum\'s place')}
+                placeholderTextColor={design.ink3}
+                style={styles.input}
+                maxLength={40}
+              />
 
-            <Text style={styles.field}>{t('Address')}</Text>
-            <TextInput
-              value={line}
-              onChangeText={setLine}
-              placeholder={t('Flat, building, street, area')}
-              placeholderTextColor={design.ink3}
-              style={[styles.input, styles.inputTall]}
-              multiline
-              maxLength={500}
-            />
+              <Text style={styles.field}>{t('Address')}</Text>
+              <TextInput
+                value={line}
+                onChangeText={setLine}
+                placeholder={t('Flat, building, street, area')}
+                placeholderTextColor={design.ink3}
+                style={[styles.input, styles.inputTall]}
+                multiline
+                maxLength={500}
+              />
 
-            <Text style={styles.field}>{t('Landmark (optional)')}</Text>
-            <TextInput
-              value={landmark}
-              onChangeText={setLandmark}
-              placeholder={t('Near the temple, opposite the school')}
-              placeholderTextColor={design.ink3}
-              style={styles.input}
-              maxLength={500}
-            />
+              <Text style={styles.field}>{t('Landmark (optional)')}</Text>
+              <TextInput
+                value={landmark}
+                onChangeText={setLandmark}
+                placeholder={t('Near the temple, opposite the school')}
+                placeholderTextColor={design.ink3}
+                style={styles.input}
+                maxLength={500}
+              />
 
-            <Text style={styles.field}>{t('Phone for this delivery (optional)')}</Text>
-            <TextInput
-              value={phone}
-              onChangeText={setPhone}
-              placeholder={t('Rings whoever is receiving it')}
-              placeholderTextColor={design.ink3}
-              keyboardType="phone-pad"
-              style={styles.input}
-              maxLength={20}
-            />
+              <Text style={styles.field}>{t('Phone for this delivery (optional)')}</Text>
+              <TextInput
+                value={phone}
+                onChangeText={setPhone}
+                placeholder={t('Rings whoever is receiving it')}
+                placeholderTextColor={design.ink3}
+                keyboardType="phone-pad"
+                style={styles.input}
+                maxLength={20}
+              />
 
-            {/* Shown, not asked. The account's delivery city is what decides
-                the shelf and what the server checks a purchase against, so an
-                address in another city could never be used. */}
-            <Mono style={styles.cityNote}>{t('CITY')} · {city.toUpperCase()}</Mono>
+              {/* Shown, not asked. The account's delivery city is what decides
+                  the shelf and what the server checks a purchase against, so an
+                  address in another city could never be used. */}
+              <Mono style={styles.cityNote}>{t('CITY')} · {city.toUpperCase()}</Mono>
 
-            {error ? <Text style={styles.sheetError}>{error}</Text> : null}
+              {error ? <Text style={styles.sheetError}>{error}</Text> : null}
 
-            <View style={styles.sheetActions}>
-              <Pressable onPress={onClose} style={styles.cancel} hitSlop={8}>
-                <Text style={styles.cancelText}>{t('Cancel')}</Text>
-              </Pressable>
-              <PressScale onPress={save} scaleTo={0.97} style={{ flex: 1 }} cardStyle={styles.saveBtn}>
-                {saving
-                  ? <ActivityIndicator color={colors.surface} size="small" />
-                  : <Text style={styles.saveText}>{t('Save address')}</Text>}
-              </PressScale>
-            </View>
+              <View style={styles.sheetActions}>
+                <Pressable onPress={onClose} style={styles.cancel} hitSlop={8}>
+                  <Text style={styles.cancelText}>{t('Cancel')}</Text>
+                </Pressable>
+                <PressScale onPress={save} scaleTo={0.97} style={{ flex: 1 }} cardStyle={styles.saveBtn}>
+                  {saving
+                    ? <ActivityIndicator color={colors.surface} size="small" />
+                    : <Text style={styles.saveText}>{t('Save address')}</Text>}
+                </PressScale>
+              </View>
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </View>
@@ -394,7 +399,10 @@ const styles = StyleSheet.create({
 
   // --- Editor sheet ---
   sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,20,15,0.45)' },
+  sheetKeyboard: { flex: 1, justifyContent: 'flex-end' },
+  sheetScroll: { flexGrow: 0, flexShrink: 1 },
   sheet: {
+    flexShrink: 1,
     backgroundColor: design.bg,
     borderTopLeftRadius: 22, borderTopRightRadius: 22,
     paddingHorizontal: spacing.lg, paddingTop: 10,
