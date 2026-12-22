@@ -58,3 +58,38 @@ prisma/*.db
 *.pdf
 *.webp
 *.avif
+
+# The nested .gitignore files, rebased to the repository root, because EAS
+# reads none of them once this file exists. Keep these in step with them too.
+# mobile/.gitignore. /mobile/android and /mobile/ios matter most: a native
+# folder in the upload makes EAS build it as is and skip app.json.
+/mobile/.expo/
+/mobile/dist/
+/mobile/web-build/
+/mobile/expo-env.d.ts
+/mobile/.kotlin/
+/mobile/crop-bid/
+/mobile/ios
+/mobile/android
+/mobile/**/*.orig.*
+/mobile/**/*.jks
+/mobile/**/*.p8
+/mobile/**/*.p12
+/mobile/**/*.key
+/mobile/**/*.mobileprovision
+/mobile/**/*.pem
+/mobile/**/.env*.local
+/mobile/**/.metro-health-check*
+/mobile/**/npm-debug.*
+/mobile/**/yarn-debug.*
+/mobile/**/yarn-error.*
+*.tsbuildinfo
+# client/.gitignore
+/client/dist/
+/client/dist-ssr/
+/client/.wrangler/
+/client/**/*.local
+/client/logs/
+*.log
+# server/.gitignore
+/server/src/generated/prisma
