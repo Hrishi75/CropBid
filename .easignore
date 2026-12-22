@@ -1,0 +1,60 @@
+# EAS Build reads this file INSTEAD of .gitignore when it packs the project,
+# so the first part is a copy of .gitignore: keep the two in step.
+
+# Dependencies
+# No trailing slash: "node_modules/" matches only directories, so a *symlink*
+# named node_modules slips past it and can be committed (see the symlinks
+# removed in this commit). Without the slash this matches either.
+node_modules
+
+# Build output
+dist/
+build/
+.vite/
+
+# Environment variables (NEVER commit these — they contain secrets)
+# The wildcard matters: hand-made copies (.env.bak, .env.prod, .env.2024-01)
+# carry the same live credentials as .env and are the usual way secrets end up
+# in a commit. .env.example is re-included below because it holds only
+# placeholders and is meant to be committed.
+.env
+.env.*
+!.env.example
+
+# Uploaded files (user content, not code)
+uploads/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Prisma
+prisma/*.db
+
+# TypeScript build info
+*.tsbuildinfo
+
+# What git ignores through .git/info/exclude, which EAS does not read: the
+# session worktrees under .claude/ are tens of GB, and with them the upload
+# was 890 MB and refused. Then root material no app build needs.
+/.claude/
+/output/
+/research_notes/
+/reports/
+/block-diagram/
+/docs/
+/assets/
+*.pptx
+*.pdf
+*.webp
+*.avif
