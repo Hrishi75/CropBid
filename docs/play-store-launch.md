@@ -56,6 +56,12 @@ Testers can have it sooner. The public release waits for all of these:
    npx eas-cli@latest init
    ```
 
+   EAS packs the whole repository and reads `.easignore` at its root instead of
+   every `.gitignore` (the root one and those in `client/`, `mobile/` and
+   `server/`), so their rules are copied into it and must stay in step. Without it the upload took in the
+   session worktrees under `.claude/` and was 890 MB, which EAS refused. The
+   "Compressed project files" line should read a few MB.
+
 5. **Build an APK and try it on a real Android phone**, ideally also one on
    Android 9 or older:
 
