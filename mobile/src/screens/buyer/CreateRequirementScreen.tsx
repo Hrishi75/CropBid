@@ -31,7 +31,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -209,7 +208,7 @@ export default function CreateRequirementScreen() {
   const port = exportOptions?.ports.find((p) => p.code === exportPort) ?? null;
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       {/* Scrolling closes the keyboard: the number pad has no Done key, so it
           was otherwise the only way out of a quantity or price field. */}
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
