@@ -28,8 +28,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Animated, Dimensions, Image, KeyboardAvoidingView, Modal, PanResponder, Platform,
-  Pressable, StyleSheet, Text, TextInput, View,
+  Animated, Dimensions, Image, KeyboardAvoidingView, Modal, PanResponder,
+  Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -150,114 +150,119 @@ export function LoginSheet({
         <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityLabel="Close" />
       </Animated.View>
 
-      {/* Padding, on iOS, lifts the card clear of the keyboard as the form's
-          fields take focus. Android resizes the window itself. */}
+      {/* Padding lifts the card clear of the keyboard as the form's fields
+          take focus, on both platforms: Expo apps on Android are edge to edge,
+          so the window no longer shrinks for the keyboard. On a short phone the
+          card may not fit above it, so it shrinks to the space left, below the
+          status bar, and its contents scroll rather than leave the screen. */}
       <KeyboardAvoidingView
         style={styles.wrap}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         pointerEvents="box-none"
       >
         <Animated.View
           {...pan.panHandlers}
-          style={[styles.card, { marginBottom: Math.max(insets.bottom, 12), transform: [{ translateY: y }] }]}
+          style={[styles.card, { marginTop: insets.top + 12, marginBottom: Math.max(insets.bottom, 12), transform: [{ translateY: y }] }]}
         >
           <View style={styles.handle} />
+          <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled" bounces={false}>
 
-          {/* What they tapped, so the ask is about something concrete. Kept on
-              the form step too: it is why they are logging in. */}
-          {item ? (
-            <View style={styles.item}>
-              {item.image ? (
-                <Image source={{ uri: item.image }} style={styles.thumb} />
-              ) : (
-                <View style={[styles.thumb, styles.thumbFallback]}>
-                  <Text style={styles.thumbLetter}>{item.name.trim().charAt(0).toUpperCase()}</Text>
+            {/* What they tapped, so the ask is about something concrete. Kept on
+                the form step too: it is why they are logging in. */}
+            {item ? (
+              <View style={styles.item}>
+                {item.image ? (
+                  <Image source={{ uri: item.image }} style={styles.thumb} />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbFallback]}>
+                    <Text style={styles.thumbLetter}>{item.name.trim().charAt(0).toUpperCase()}</Text>
+                  </View>
+                )}
+                <View style={styles.itemText}>
+                  <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+                  <Mono style={styles.itemMeta}>{item.size.toUpperCase()} · {item.price}</Mono>
                 </View>
-              )}
-              <View style={styles.itemText}>
-                <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
-                <Mono style={styles.itemMeta}>{item.size.toUpperCase()} · {item.price}</Mono>
+                <View style={styles.basket}>
+                  <IconBasket size={18} stroke={colors.forest} />
+                </View>
               </View>
-              <View style={styles.basket}>
-                <IconBasket size={18} stroke={colors.forest} />
-              </View>
-            </View>
-          ) : null}
+            ) : null}
 
-          {step === 'ask' ? (
-            <>
-              <Text style={styles.title}>{t('Log in to add this to your basket')}</Text>
-              <Text style={styles.body}>
-                {t('New here? Making an account takes a name, your mobile number and a password. No code to wait for.')}
-              </Text>
-
-              <PressScale onPress={() => { glide(); setStep('form'); }} scaleTo={0.97} cardStyle={styles.primary}>
-                <Text style={styles.primaryText}>{t('Log in')}</Text>
-              </PressScale>
-              <PressScale onPress={() => go(onSignup)} scaleTo={0.97} cardStyle={styles.secondary}>
-                <Text style={styles.secondaryText}>{t('Create an account')}</Text>
-              </PressScale>
-              <Pressable onPress={dismiss} hitSlop={8} style={styles.later}>
-                <Text style={styles.laterText}>{t('Not now')}</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <Text style={styles.title}>{t('Log in to CropBid')}</Text>
-              <Text style={styles.bodyTight}>{t('With the phone number or email you signed up with.')}</Text>
-
-              <Text style={styles.label}>{t('Email or phone number')}</Text>
-              <TextInput
-                style={styles.input}
-                value={identifier}
-                onChangeText={setIdentifier}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="username"
-                textContentType="username"
-                placeholder="you@example.com or 9876543210"
-                placeholderTextColor={design.ink3}
-                returnKeyType="next"
-              />
-
-              <View style={styles.labelRow}>
-                <Text style={styles.label}>{t('Password')}</Text>
-                {/* Beside the field, where somebody who has just failed to
-                    remember it is already looking. */}
-                <Pressable onPress={() => go(onForgot)} hitSlop={8}>
-                  <Text style={styles.forgot}>{t('Forgot password?')}</Text>
-                </Pressable>
-              </View>
-              <TextInput
-                style={styles.input}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                autoComplete="current-password"
-                textContentType="password"
-                placeholder="Your password"
-                placeholderTextColor={design.ink3}
-                onSubmitEditing={submit}
-                returnKeyType="go"
-              />
-
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-
-              <PressScale
-                onPress={submitting ? undefined : submit}
-                scaleTo={0.97}
-                cardStyle={[styles.primary, styles.primaryForm, submitting && styles.primaryBusy]}
-              >
-                <Text style={styles.primaryText}>{submitting ? 'Logging in…' : 'Log in'}</Text>
-              </PressScale>
-
-              <Pressable onPress={() => go(onSignup)} hitSlop={8} style={styles.later}>
-                <Text style={styles.switchText}>
-                  New to CropBid? <Text style={styles.switchLink}>{t('Create an account')}</Text>
+            {step === 'ask' ? (
+              <>
+                <Text style={styles.title}>{t('Log in to add this to your basket')}</Text>
+                <Text style={styles.body}>
+                  {t('New here? Making an account takes a name, your mobile number and a password. No code to wait for.')}
                 </Text>
-              </Pressable>
-            </>
-          )}
+
+                <PressScale onPress={() => { glide(); setStep('form'); }} scaleTo={0.97} cardStyle={styles.primary}>
+                  <Text style={styles.primaryText}>{t('Log in')}</Text>
+                </PressScale>
+                <PressScale onPress={() => go(onSignup)} scaleTo={0.97} cardStyle={styles.secondary}>
+                  <Text style={styles.secondaryText}>{t('Create an account')}</Text>
+                </PressScale>
+                <Pressable onPress={dismiss} hitSlop={8} style={styles.later}>
+                  <Text style={styles.laterText}>{t('Not now')}</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={styles.title}>{t('Log in to CropBid')}</Text>
+                <Text style={styles.bodyTight}>{t('With the phone number or email you signed up with.')}</Text>
+
+                <Text style={styles.label}>{t('Email or phone number')}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={identifier}
+                  onChangeText={setIdentifier}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="username"
+                  textContentType="username"
+                  placeholder="you@example.com or 9876543210"
+                  placeholderTextColor={design.ink3}
+                  returnKeyType="next"
+                />
+
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>{t('Password')}</Text>
+                  {/* Beside the field, where somebody who has just failed to
+                      remember it is already looking. */}
+                  <Pressable onPress={() => go(onForgot)} hitSlop={8}>
+                    <Text style={styles.forgot}>{t('Forgot password?')}</Text>
+                  </Pressable>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  autoComplete="current-password"
+                  textContentType="password"
+                  placeholder="Your password"
+                  placeholderTextColor={design.ink3}
+                  onSubmitEditing={submit}
+                  returnKeyType="go"
+                />
+
+                {error ? <Text style={styles.error}>{error}</Text> : null}
+
+                <PressScale
+                  onPress={submitting ? undefined : submit}
+                  scaleTo={0.97}
+                  cardStyle={[styles.primary, styles.primaryForm, submitting && styles.primaryBusy]}
+                >
+                  <Text style={styles.primaryText}>{submitting ? 'Logging in…' : 'Log in'}</Text>
+                </PressScale>
+
+                <Pressable onPress={() => go(onSignup)} hitSlop={8} style={styles.later}>
+                  <Text style={styles.switchText}>
+                    New to CropBid? <Text style={styles.switchLink}>{t('Create an account')}</Text>
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -271,12 +276,14 @@ const styles = StyleSheet.create({
   },
   wrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 12 },
   card: {
+    flexShrink: 1,
     backgroundColor: design.paper,
     borderRadius: 26,
     paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14,
     shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 24,
     shadowOffset: { width: 0, height: 10 }, elevation: 12,
   },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   handle: {
     alignSelf: 'center', width: 38, height: 4, borderRadius: 2,
     backgroundColor: design.line, marginBottom: 16,

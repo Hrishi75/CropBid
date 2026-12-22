@@ -15,7 +15,7 @@
 
 import React, { useState } from 'react';
 import {
-  KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Alert } from '../../lib/alert';
@@ -113,7 +113,7 @@ export default function RestockListScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <Text style={styles.intro}>
           Everything the store needs, for one delivery. Each item goes to the sellers who grow it, and you take offers item by item.

@@ -805,6 +805,10 @@ Orders (history), Delivery addresses and Notifications are **shopper-only**: a f
 
 **`window.confirm` is not the fix either.** Plenty of browser contexts suppress native dialogs; an embedded preview pane returns `false` from `confirm()` immediately without showing anything, which looks exactly like the no-op it replaced. So web queues into `components/AlertHost`, a React modal mounted at the root of `App.tsx`. Native keeps the platform dialog.
 
+### The keyboard covers forms on Android unless told not to (2026-12-22)
+
+**Every `KeyboardAvoidingView` uses `behavior="padding"` on both platforms.** Expo apps on Android are edge to edge, so the window no longer shrinks when the keyboard opens, and a wrapper with no `behavior` does nothing. All 18 in the app were written `Platform.OS === 'ios' ? 'padding' : undefined` on the belief that Android resizes the window itself, so on the first Play Store test build the login card sat under the keyboard. Do not set `android.softwareKeyboardLayoutMode` to `pan` with this: the window pans and the view pads, and the field moves up twice. Inputs outside any wrapper (search boxes, the wallet top-up, bid and offer fields) were not changed and are worth checking on a phone.
+
 ### A local shop gets its own, smaller app (2026-10-04)
 
 **A local shop sells to households at a fixed shelf price, so the trade half of the seller app is taken away from it rather than relabelled.** Decided by `farmerProfile.sellerType === 'LOCAL_SHOP'`; farms and wholesalers keep everything.

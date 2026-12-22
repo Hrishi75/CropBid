@@ -9,7 +9,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Share,
   Pressable,
   RefreshControl,
@@ -528,7 +527,7 @@ export default function ProfileScreen() {
       >
         <KeyboardAvoidingView
           style={styles.modalScrim}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
         >
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{t('Delete your account?')}</Text>

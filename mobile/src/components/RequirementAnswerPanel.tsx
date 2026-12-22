@@ -19,7 +19,6 @@
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -83,7 +82,7 @@ export function RequirementAnswerPanel({
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView behavior="padding">
       <View style={styles.panel}>
         <Mono style={styles.panelHead}>
           {mode === 'fill' ? "FILL AT THE BUYER'S PRICE" : 'COUNTER WITH YOUR OWN PRICE'}

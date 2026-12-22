@@ -20,7 +20,7 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
+  ActivityIndicator, Image, KeyboardAvoidingView, Modal, Pressable, ScrollView,
   SectionList, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -173,7 +173,7 @@ export default function ShopListingScreen({ route, navigation }: Props) {
   const delivers = served === null || served.includes(city.toLowerCase());
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 110 }}
         showsVerticalScrollIndicator={false}

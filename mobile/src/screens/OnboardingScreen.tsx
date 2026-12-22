@@ -17,7 +17,6 @@
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -272,7 +271,7 @@ export default function OnboardingScreen({
   }
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView
         contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.lg }]}
         keyboardShouldPersistTaps="handled"
