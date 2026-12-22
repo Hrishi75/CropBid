@@ -12,7 +12,7 @@ vi.mock('../utils/googleIdToken', () => ({ verifyGoogleIdToken: vi.fn() }));
 
 import { prisma } from '../lib/prisma';
 import { verifyGoogleIdToken } from '../utils/googleIdToken';
-import { signInWithGoogle } from './auth.service';
+import { changePassword, getCurrentUser, signInWithGoogle } from './auth.service';
 import { hashRefreshToken } from '../utils/refreshToken';
 import { POLICY_VERSION } from '../utils/consent';
 
@@ -88,6 +88,27 @@ describe('googleLinked', () => {
     await prisma.user.create({ data: { name: 'Ravi', email: `ravi${DOMAIN}`, password: 'hash', role: 'CONSUMER' } });
     googleSays(`ravi${DOMAIN}`, 'google-sub-ravi');
     expect((await signInWithGoogle('token')).user).toMatchObject({ googleLinked: true });
+  });
+});
+
+// Settings hides "Current password" on this flag: with the box shown, an
+// account that never had a password could not set one.
+describe('hasPassword', () => {
+  it('is false for a Google account and true once it has set one', async () => {
+    googleSays(`asha${DOMAIN}`);
+    const { user } = await signInWithGoogle('token', true);
+    expect(user).toMatchObject({ hasPassword: false });
+
+    await changePassword(user.id, '', 'NewPassw0rd');
+    const after = await getCurrentUser(user.id);
+    expect(after).toMatchObject({ hasPassword: true });
+    expect(after).not.toHaveProperty('password');
+  });
+
+  it('is false after a first link, which removes the password', async () => {
+    await prisma.user.create({ data: { name: 'Ravi', email: `ravi${DOMAIN}`, password: 'hash', role: 'CONSUMER' } });
+    googleSays(`ravi${DOMAIN}`, 'google-sub-ravi');
+    expect((await signInWithGoogle('token')).user).toMatchObject({ hasPassword: false });
   });
 });
 

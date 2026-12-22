@@ -59,6 +59,9 @@ export interface User {
   /** Google signs this account in. Such an account has no phone until it
    *  gives one, and PhoneRequired asks for it. */
   googleLinked?: boolean;
+  /** False for an account made with Google or a phone code that has not set
+   *  a password yet. Absent from an older server. */
+  hasPassword?: boolean;
   createdAt: string;
   updatedAt: string;
   farmerProfile?: FarmerProfile | null;

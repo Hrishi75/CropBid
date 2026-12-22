@@ -540,5 +540,17 @@
   "We are still working on business credit. There is nothing to apply for in the app yet.": "व्यवसाय क्रेडिटवर अजून काम सुरू आहे. ॲपमध्ये आत्ता अर्ज करण्यासाठी काही नाही.",
   "CropBid is a private service. It is not a government app and is not affiliated with or endorsed by any government body.": "CropBid ही खाजगी सेवा आहे. हे सरकारी ॲप नाही आणि कोणत्याही सरकारी संस्थेशी संलग्न किंवा त्यांनी मान्यता दिलेले नाही.",
   "Mandi prices come from the Government of India’s AGMARKNET data:": "बाजारभाव भारत सरकारच्या AGMARKNET डेटावरून येतात:",
-  "Each scheme below opens its own official site. You can also check any scheme at:": "खालील प्रत्येक योजनेतून तिची अधिकृत साइट उघडते. कोणतीही योजना इथेही पाहता येईल:"
+  "Each scheme below opens its own official site. You can also check any scheme at:": "खालील प्रत्येक योजनेतून तिची अधिकृत साइट उघडते. कोणतीही योजना इथेही पाहता येईल:",
+  "Continue with Google": "Google ने पुढे जा",
+  "or": "किंवा",
+  "I am 18 or older and agree to the terms and privacy policy.": "माझे वय 18 वर्षे किंवा त्याहून अधिक आहे आणि मला अटी व गोपनीयता धोरण मान्य आहे.",
+  "Read the terms": "अटी वाचा",
+  "Read the privacy policy": "गोपनीयता धोरण वाचा",
+  "Tick the box to confirm you are 18 or older and agree to the terms and privacy policy": "तुमचे वय 18 वर्षे किंवा अधिक आहे आणि अटी व गोपनीयता धोरण मान्य आहे, यासाठी बॉक्सवर टिक करा",
+  "New to CropBid? Tick the box, then continue with Google again.": "CropBid वर नवीन आहात? बॉक्सवर टिक करा, मग पुन्हा Google ने पुढे जा.",
+  "Signed in with Google": "Google ने साइन इन झाले",
+  "Your old password no longer works. Sign in with Google, or set a new one with Forgot password.": "तुमचा जुना पासवर्ड आता चालणार नाही. Google ने साइन इन करा, किंवा 'पासवर्ड विसरलात' मधून नवीन तयार करा.",
+  "Could not sign you in with Google just now": "आत्ता Google ने साइन इन करता आले नाही",
+  "Google did not send a sign-in. Try again.": "Google कडून साइन इन मिळाले नाही. पुन्हा प्रयत्न करा.",
+  "This phone needs Google Play services to continue with Google. Use your password instead.": "Google ने पुढे जाण्यासाठी या फोनमध्ये Google Play services हवे. त्याऐवजी तुमचा पासवर्ड वापरा."
 }

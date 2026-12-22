@@ -12,6 +12,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -28,6 +29,7 @@ import { forgetAll } from '../lib/resumeAfterLogin';
 import {
   fetchMe,
   login as apiLogin,
+  loginWithGoogle as apiLoginWithGoogle,
   logout as apiLogout,
   signup as apiSignup,
   verifySignupOtp as apiVerifySignupOtp,
@@ -86,7 +88,11 @@ interface AuthState {
   /** Switch sides. Only takes effect for an account that may buy. */
   switchMode: (m: AccountMode) => void;
   loading: boolean; // bootstrap (silent refresh) in progress
+  /** A sign-in or sign-up is waiting on the server, from whichever screen. */
+  signingIn: boolean;
   signIn: (identifier: string, password: string) => Promise<void>; // phone or email
+  /** Google's ID token. `passwordRemoved`: this linked an account and its old password stopped working. */
+  signInWithGoogle: (idToken: string, consent: boolean) => Promise<{ passwordRemoved: boolean }>;
   // Resolves to 'verification-required' for buyers — they are NOT signed in
   // until verifySignUp succeeds.
   signUp: (input: SignupInput) => Promise<SignupResult>;
@@ -198,23 +204,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [restorePending, user, restoreSession]);
 
-  const signIn = useCallback(async (identifier: string, password: string) => {
-    const u = await apiLogin(identifier, password);
-    setUser(u);
+  // ONE SIGN-IN AT A TIME, whatever the method or screen. Each saves its own
+  // tokens and user when the server answers, so with two in flight a slow
+  // Google answer for account A would land after a password sign-in to B and
+  // switch the app back to A. Held here rather than in a button, because the
+  // login card can be closed and the sign-up screen opened mid-request.
+  // The ref decides; the state only greys out the buttons.
+  const signInFlight = useRef(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const oneAtATime = useCallback(async <T,>(attempt: () => Promise<T>): Promise<T> => {
+    if (signInFlight.current) throw new Error('Already signing you in. Wait a moment.');
+    signInFlight.current = true;
+    setSigningIn(true);
+    try {
+      return await attempt();
+    } finally {
+      signInFlight.current = false;
+      setSigningIn(false);
+    }
   }, []);
+
+  const signIn = useCallback((identifier: string, password: string) => oneAtATime(async () => {
+    setUser(await apiLogin(identifier, password));
+  }), [oneAtATime]);
+
+  const signInWithGoogle = useCallback((idToken: string, consent: boolean) => oneAtATime(async () => {
+    const { user: u, passwordRemoved } = await apiLoginWithGoogle(idToken, consent);
+    setUser(u);
+    return { passwordRemoved };
+  }), [oneAtATime]);
 
   // Every new account is a shopper and is signed in here. The 'verification-
   // required' branch belongs to the old buyer signup, which no request reaches
   // any more; verifySignUp below only finishes one already in flight.
-  const signUp = useCallback(async (input: SignupInput): Promise<SignupResult> => {
+  const signUp = useCallback((input: SignupInput): Promise<SignupResult> => oneAtATime(async () => {
     const result = await apiSignup(input);
     if (result.status === 'created') setUser(result.user);
     return result;
-  }, []);
+  }), [oneAtATime]);
 
-  const verifySignUp = useCallback(async (pendingId: string, code: string) => {
+  const verifySignUp = useCallback((pendingId: string, code: string) => oneAtATime(async () => {
     setUser(await apiVerifySignupOtp(pendingId, code));
-  }, []);
+  }), [oneAtATime]);
 
   const resendSignUpCode = useCallback(
     (pendingId: string) => apiResendSignupOtp(pendingId),
@@ -259,7 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user: effectiveUser, accountRole: user?.role ?? null, mode: buying ? 'BUY' : 'SELL', switchMode,
-        loading, signIn, signUp, verifySignUp, resendSignUpCode,
+        loading, signingIn, signIn, signInWithGoogle, signUp, verifySignUp, resendSignUpCode,
         refreshUser, applyUser, signOut, dropSession,
       }}
     >

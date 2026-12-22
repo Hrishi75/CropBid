@@ -35,6 +35,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../api/client';
 import { Mono } from './buyerKit';
+import { GoogleButton } from './GoogleButton';
 import { glide, PressScale } from './motion';
 import { IconBasket } from './icons';
 import { colors, design, font } from '../theme';
@@ -65,7 +66,7 @@ export function LoginSheet({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { signIn } = useAuth();
+  const { signIn, signingIn } = useAuth();
   const y = useRef(new Animated.Value(OFFSCREEN)).current;
   const fade = useRef(new Animated.Value(0)).current;
   // The Modal stays mounted until the card has slid away, so closing does not
@@ -127,6 +128,7 @@ export function LoginSheet({
   const go = (to: () => void) => { onClose(); to(); };
 
   async function submit() {
+    if (signingIn) return; // the keyboard's Go key is not greyed out
     if (!identifier.trim() || !password) {
       setError('Enter your phone number (or email) and password');
       return;
@@ -210,6 +212,8 @@ export function LoginSheet({
                 <Text style={styles.title}>{t('Log in to CropBid')}</Text>
                 <Text style={styles.bodyTight}>{t('With the phone number or email you signed up with.')}</Text>
 
+                <GoogleButton onSignedIn={onClose} />
+
                 <Text style={styles.label}>{t('Email or phone number')}</Text>
                 <TextInput
                   style={styles.input}
@@ -248,9 +252,9 @@ export function LoginSheet({
                 {error ? <Text style={styles.error}>{error}</Text> : null}
 
                 <PressScale
-                  onPress={submitting ? undefined : submit}
+                  onPress={signingIn ? undefined : submit}
                   scaleTo={0.97}
-                  cardStyle={[styles.primary, styles.primaryForm, submitting && styles.primaryBusy]}
+                  cardStyle={[styles.primary, styles.primaryForm, signingIn && styles.primaryBusy]}
                 >
                   <Text style={styles.primaryText}>{submitting ? 'Logging in…' : 'Log in'}</Text>
                 </PressScale>
@@ -275,6 +279,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(20,20,15,0.45)',
   },
   wrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 12 },
+  // Shrinks to the window, never past it; at its own height when it fits.
   card: {
     flexShrink: 1,
     backgroundColor: design.paper,

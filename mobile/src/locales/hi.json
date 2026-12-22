@@ -540,5 +540,17 @@
   "We are still working on business credit. There is nothing to apply for in the app yet.": "व्यापार क्रेडिट पर अभी काम चल रहा है। ऐप में अभी आवेदन करने के लिए कुछ नहीं है।",
   "CropBid is a private service. It is not a government app and is not affiliated with or endorsed by any government body.": "CropBid एक निजी सेवा है। यह सरकारी ऐप नहीं है और किसी सरकारी संस्था से जुड़ा या उसके द्वारा समर्थित नहीं है।",
   "Mandi prices come from the Government of India’s AGMARKNET data:": "मंडी भाव भारत सरकार के AGMARKNET डेटा से आते हैं:",
-  "Each scheme below opens its own official site. You can also check any scheme at:": "नीचे दी गई हर योजना से उसकी आधिकारिक साइट खुलती है। कोई भी योजना यहाँ भी देख सकते हैं:"
+  "Each scheme below opens its own official site. You can also check any scheme at:": "नीचे दी गई हर योजना से उसकी आधिकारिक साइट खुलती है। कोई भी योजना यहाँ भी देख सकते हैं:",
+  "Continue with Google": "Google से जारी रखें",
+  "or": "या",
+  "I am 18 or older and agree to the terms and privacy policy.": "मेरी उम्र 18 वर्ष या उससे अधिक है और मैं नियमों व गोपनीयता नीति से सहमत हूँ।",
+  "Read the terms": "नियम पढ़ें",
+  "Read the privacy policy": "गोपनीयता नीति पढ़ें",
+  "Tick the box to confirm you are 18 or older and agree to the terms and privacy policy": "बॉक्स पर टिक करके पुष्टि करें कि आपकी उम्र 18 वर्ष या उससे अधिक है और आप नियमों व गोपनीयता नीति से सहमत हैं",
+  "New to CropBid? Tick the box, then continue with Google again.": "CropBid पर नए हैं? बॉक्स पर टिक करें, फिर Google से दोबारा जारी रखें।",
+  "Signed in with Google": "Google से साइन इन हो गया",
+  "Your old password no longer works. Sign in with Google, or set a new one with Forgot password.": "आपका पुराना पासवर्ड अब काम नहीं करेगा। Google से साइन इन करें, या 'पासवर्ड भूल गए' से नया बनाएँ।",
+  "Could not sign you in with Google just now": "अभी Google से साइन इन नहीं हो सका",
+  "Google did not send a sign-in. Try again.": "Google से साइन इन नहीं मिला। फिर कोशिश करें।",
+  "This phone needs Google Play services to continue with Google. Use your password instead.": "Google से जारी रखने के लिए इस फ़ोन में Google Play services चाहिए। इसके बजाय अपना पासवर्ड इस्तेमाल करें।"
 }

@@ -41,6 +41,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../api/client';
 import { Button } from '../components/ui';
+import { ConsentBox, CONSENT_NEEDED } from '../components/ConsentBox';
+import { GoogleButton } from '../components/GoogleButton';
 import { colors, radius, spacing } from '../theme';
 import type { AuthStackParamList } from '../navigation/types';
 
@@ -78,7 +80,7 @@ const looksLikeEmail = (raw: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.tr
 
 export default function SignupScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
-  const { signUp } = useAuth();
+  const { signUp, signingIn } = useAuth();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -87,9 +89,6 @@ export default function SignupScreen() {
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // The age declaration and the agreement, in one box that starts unticked.
-  // The server records when it was ticked (server/src/utils/consent.ts),
-  // because under the DPDP Act proving consent is on us.
   const [agreed, setAgreed] = useState(false);
 
   // Mirrors passwordSchema on the server, which is what actually enforces it.
@@ -106,13 +105,14 @@ export default function SignupScreen() {
   const mismatch = confirm.length > 0 && confirm !== password;
 
   async function onSubmit() {
+    if (signingIn) return; // the keyboard's Go key is not greyed out
     const problem =
       name.trim().length < 2 ? 'Name must be at least 2 characters'
         : !isIndianMobile(phone) ? 'Enter a 10-digit mobile number'
         : email.trim() && !looksLikeEmail(email) ? 'Enter a valid email address, or leave it blank'
         : !passwordValid ? 'Password does not meet the requirements'
         : confirm !== password ? 'The two passwords do not match'
-        : !agreed ? 'Tick the box to confirm you are 18 or older and agree to the terms and privacy policy'
+        : !agreed ? CONSENT_NEEDED
         : null;
     if (problem) {
       setError(problem);
@@ -156,6 +156,15 @@ export default function SignupScreen() {
             Your account is ready straight away. Pick your city and the local shelf opens. If you
             also grow, or buy in bulk, apply for that from the Partner tab once you're in.
           </Text>
+
+          {/* One box for the whole form, above Google's button because it covers
+              that way of making an account too. */}
+          <ConsentBox
+            checked={agreed}
+            onChange={(v) => { setAgreed(v); setError(null); }}
+            onOpen={(kind) => navigation.navigate('Policy', { kind })}
+          />
+          <GoogleButton consent={agreed} />
 
           <Text style={styles.label}>Full name</Text>
           <TextInput
@@ -227,28 +236,10 @@ export default function SignupScreen() {
           />
           {mismatch ? <Text style={styles.hint}>Does not match yet.</Text> : null}
 
-          <Pressable
-            onPress={() => { setAgreed((v) => !v); setError(null); }}
-            style={styles.consentRow}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: agreed }}
-            hitSlop={4}
-          >
-            <View style={[styles.box, agreed && styles.boxOn]}>
-              {agreed ? <Text style={styles.tick}>✓</Text> : null}
-            </View>
-            <Text style={styles.consentText}>
-              I am 18 or older and agree to the{' '}
-              <Text style={styles.consentLink} onPress={() => navigation.navigate('Policy', { kind: 'terms' })}>terms</Text>
-              {' '}and{' '}
-              <Text style={styles.consentLink} onPress={() => navigation.navigate('Policy', { kind: 'privacy' })}>privacy policy</Text>.
-            </Text>
-          </Pressable>
-
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.spacer} />
-          <Button label="Create account" onPress={onSubmit} loading={submitting} />
+          <Button label="Create account" onPress={onSubmit} loading={submitting} disabled={signingIn} />
         </View>
 
         <Pressable onPress={() => navigation.navigate('Login')} hitSlop={8}>
@@ -296,15 +287,6 @@ const styles = StyleSheet.create({
   ruleText: { fontSize: 12, color: colors.textMuted },
   ruleTextOk: { color: colors.sage },
   error: { color: colors.error, fontSize: 14, marginBottom: spacing.sm },
-  consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginBottom: spacing.lg },
-  box: {
-    width: 20, height: 20, borderRadius: 4, borderWidth: 1.5, borderColor: colors.border,
-    alignItems: 'center', justifyContent: 'center', marginTop: 1, backgroundColor: colors.surface,
-  },
-  boxOn: { backgroundColor: colors.forest, borderColor: colors.forest },
-  tick: { color: '#fff', fontSize: 13, fontWeight: '800', lineHeight: 15 },
-  consentText: { flex: 1, fontSize: 13, lineHeight: 19, color: colors.textSecondary },
-  consentLink: { color: colors.ember, fontWeight: '600' },
   spacer: { height: spacing.xs },
   switch: { textAlign: 'center', marginTop: spacing.xl, color: colors.textSecondary, fontSize: 14 },
   switchLink: { color: colors.ember, fontWeight: '600' },
