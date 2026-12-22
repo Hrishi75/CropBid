@@ -8,6 +8,9 @@
 // matters most: without it, a token Google issued to ANY other site that uses
 // Google sign-in would sign its holder in here.
 //
+// The Android app's tokens pass the same check: it asks Google for a token
+// issued to this web client id (mobile/src/lib/googleSignIn.android.ts).
+//
 // Its own module so the service's tests can stand in for Google.
 // =============================================================================
 

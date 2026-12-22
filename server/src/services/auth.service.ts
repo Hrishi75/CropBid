@@ -104,7 +104,7 @@ export function normalizeEmail(email: string): string {
 //      exactly one endpoint, the audited admin one.
 function safeUser<T extends Record<string, any>>(user: T) {
   const {
-    password: _,
+    password,
     refreshToken: __,
     passwordResetToken: ___,
     passwordResetExpires: ____,
@@ -116,7 +116,10 @@ function safeUser<T extends Record<string, any>>(user: T) {
   // Only when the row was read with the column, so a narrow select never
   // reports false for an account that is linked.
   const google = 'googleId' in user ? { googleLinked: user.googleId != null } : {};
-  return { ...maskUserPayoutDetails(rest), ...google };
+  // Whether there is a password at all, never the hash. An account made with
+  // Google or a phone code has none, and Settings must not ask it for one.
+  const hasPassword = 'password' in user ? { hasPassword: password != null } : {};
+  return { ...maskUserPayoutDetails(rest), ...google, ...hasPassword };
 }
 
 // What a seller typed, checked and normalised, then encrypted for the
@@ -2231,8 +2234,8 @@ export async function signInWithGoogle(credential: string, consent?: boolean) {
   // --- New account. No password: it signs in with Google until they set one
   // from change-password, exactly like an account made by phone code. ---
   // The sign-up tickbox, required rather than optional here: Google sign-in
-  // is website only and shipped after the box did, so no client that offers
-  // it predates the box. Asked only now, because an existing account already
+  // shipped after the box did, on the website and then in the app, so no
+  // client that offers it predates the box. Asked only now, because an existing account already
   // agreed; the code tells the window to show the box (utils/consent.ts).
   if (consent !== true) throw new ApiError(400, CONSENT_REQUIRED_MESSAGE, 'CONSENT_REQUIRED');
   const emailLocal = identity.email.split('@')[0];

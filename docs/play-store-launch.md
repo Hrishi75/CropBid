@@ -62,6 +62,20 @@ Testers can have it sooner. The public release waits for all of these:
    session worktrees under `.claude/` and was 890 MB, which EAS refused. The
    "Compressed project files" line should read a few MB.
 
+   **Turn on Continue with Google** once. Without this the button is not shown.
+
+   - In the Expo dashboard, open the project's Environment variables and add
+     `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` for **preview** and **production**. Its
+     value is the "Web application" client ID the website already uses, not a
+     new one. It is public, not a secret.
+   - In Google Cloud Console, in the **same project** as that client, create an
+     OAuth client of type **Android** with package `in.cropbid.app` and a SHA-1
+     fingerprint. One is needed for each signing key: the EAS key (run
+     `npx eas-cli@latest credentials --platform android` to see it), used by the
+     test APK, and the **Play app signing key** (Play Console, App integrity),
+     used by everything installed from Play. Missing the second means Google
+     sign-in works in the APK and fails from the Play Store.
+
 5. **Build an APK and try it on a real Android phone**, ideally also one on
    Android 9 or older:
 
@@ -69,7 +83,8 @@ Testers can have it sooner. The public release waits for all of these:
    npx eas-cli@latest build --platform android --profile preview
    ```
 
-   Check sign-up, log in, log out, taking and choosing a photo, the rates, the
+   Check sign-up, log in, Continue with Google (a new and an existing account),
+   log out, taking and choosing a photo, the rates, the
    schemes, Hindi and Marathi, deleting an account, and the checkout.
 6. **Build the Play Store file.** Let EAS create and keep the signing key. Do
    not put a key file in the repo:
@@ -182,12 +197,15 @@ draft for whoever signs the form.
   and email work for CropBid as service providers. Other users see a person's
   name, and a seller's listings, business details and photos.
 
+If the form asks how accounts are made: username and password, and OAuth
+(Continue with Google).
+
 | Data collected | Why | Required? |
 |---|---|---|
 | Name, phone number | Account, orders, support | Yes |
-| Email | Account, password reset | No |
+| Email | Account, password reset, Continue with Google | No |
 | Address | Delivery, seller applications | Only for those features |
-| User ID | Account, security | Yes |
+| User ID, including the Google account id if they continue with Google | Account, security | Yes |
 | Other personal information: PAN, licence numbers, optional Farmer ID | Reviewing sellers and business buyers | Only to apply |
 | Payment information: seller's UPI ID or bank account | Paying sellers | No, but needed to be paid |
 | Purchase history and wallet history | Orders, deals, wallet | Only when used |

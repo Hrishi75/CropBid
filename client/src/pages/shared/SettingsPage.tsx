@@ -80,10 +80,15 @@ export function SettingsPage() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  // Made with Google or a phone code: there is no current password to ask for,
+  // and the server does not check one. Only an explicit false, so an older
+  // server that does not say leaves the form as it was.
+  const noPassword = user?.hasPassword === false;
+
   const newPasswordError = newPassword ? passwordPolicyError(newPassword) : undefined;
   const confirmError = confirmPassword && confirmPassword !== newPassword ? 'Passwords do not match' : undefined;
   const passwordFormValid =
-    currentPassword.length > 0 && !newPasswordError && newPassword.length > 0 && newPassword === confirmPassword;
+    (noPassword || currentPassword.length > 0) && !newPasswordError && newPassword.length > 0 && newPassword === confirmPassword;
 
   function toggleCrop(crop: string) {
     setCrops((prev) => (prev.includes(crop) ? prev.filter((c) => c !== crop) : [...prev, crop]));
@@ -129,11 +134,12 @@ export function SettingsPage() {
     if (!passwordFormValid) return;
     setSavingPassword(true);
     try {
-      await api.post('/auth/change-password', { currentPassword, newPassword });
+      const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+      if (data.user) updateUser(data.user);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      toast.success('Password changed');
+      toast.success(noPassword ? 'Password set' : 'Password changed');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed to change password');
     } finally {
@@ -301,15 +307,19 @@ export function SettingsPage() {
       </form>
 
       <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 24 }}>
-        <Section title="Password" hint="Changing your password keeps you signed in on this device.">
-          <Input
-            label="Current password"
-            type="password"
-            placeholder="Enter your current password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            autoComplete="current-password"
-          />
+        <Section title="Password" hint={noPassword
+          ? 'Your account has no password yet. Set one to sign in with your email or mobile number as well.'
+          : 'Changing your password keeps you signed in on this device.'}>
+          {!noPassword && (
+            <Input
+              label="Current password"
+              type="password"
+              placeholder="Enter your current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+          )}
           <div className="cb-form-grid-2">
             <Input
               label="New password"
@@ -332,7 +342,7 @@ export function SettingsPage() {
           </div>
           <div>
             <Button type="submit" loading={savingPassword} disabled={!passwordFormValid}>
-              Change password
+              {noPassword ? 'Set password' : 'Change password'}
             </Button>
           </div>
         </Section>
@@ -347,7 +357,8 @@ export function SettingsPage() {
             <Input
               label="Your password"
               type="password"
-              placeholder="Confirm with your password"
+              placeholder={noPassword ? 'Set a password above first' : 'Confirm with your password'}
+              disabled={noPassword}
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
               autoComplete="current-password"

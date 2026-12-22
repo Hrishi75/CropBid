@@ -68,6 +68,27 @@ export async function login(identifier: string, password: string): Promise<User>
   return data.user;
 }
 
+/**
+ * Sign in, link or sign up with Google's ID token. `consent` is the sign-up
+ * tickbox: the server asks for it (CONSENT_REQUIRED) only when the token would
+ * make a new account.
+ */
+export async function loginWithGoogle(
+  credential: string,
+  consent: boolean,
+): Promise<{ user: User; passwordRemoved: boolean }> {
+  const { data } = await api.post<AuthResult & { passwordRemoved?: boolean }>(
+    '/auth/google',
+    { credential, consent },
+  );
+
+  refuseResetSession(data.user);
+
+  setAccessToken(data.accessToken);
+  if (data.refreshToken) await setRefreshToken(data.refreshToken);
+  return { user: data.user, passwordRemoved: Boolean(data.passwordRemoved) };
+}
+
 export interface SignupInput {
   name: string;
   // The phone is required and the email optional (decided 2026-11-03); either

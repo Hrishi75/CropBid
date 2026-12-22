@@ -35,6 +35,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../api/client';
 import { Mono } from './buyerKit';
+import { GoogleButton } from './GoogleButton';
 import { glide, PressScale } from './motion';
 import { IconBasket } from './icons';
 import { colors, design, font } from '../theme';
@@ -205,6 +206,8 @@ export function LoginSheet({
             <>
               <Text style={styles.title}>{t('Log in to CropBid')}</Text>
               <Text style={styles.bodyTight}>{t('With the phone number or email you signed up with.')}</Text>
+
+              <GoogleButton disabled={submitting} onSignedIn={onClose} />
 
               <Text style={styles.label}>{t('Email or phone number')}</Text>
               <TextInput

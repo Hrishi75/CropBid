@@ -28,6 +28,7 @@ import { forgetAll } from '../lib/resumeAfterLogin';
 import {
   fetchMe,
   login as apiLogin,
+  loginWithGoogle as apiLoginWithGoogle,
   logout as apiLogout,
   signup as apiSignup,
   verifySignupOtp as apiVerifySignupOtp,
@@ -87,6 +88,8 @@ interface AuthState {
   switchMode: (m: AccountMode) => void;
   loading: boolean; // bootstrap (silent refresh) in progress
   signIn: (identifier: string, password: string) => Promise<void>; // phone or email
+  /** Google's ID token. `passwordRemoved`: this linked an account and its old password stopped working. */
+  signInWithGoogle: (idToken: string, consent: boolean) => Promise<{ passwordRemoved: boolean }>;
   // Resolves to 'verification-required' for buyers — they are NOT signed in
   // until verifySignUp succeeds.
   signUp: (input: SignupInput) => Promise<SignupResult>;
@@ -203,6 +206,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(u);
   }, []);
 
+  const signInWithGoogle = useCallback(async (idToken: string, consent: boolean) => {
+    const { user: u, passwordRemoved } = await apiLoginWithGoogle(idToken, consent);
+    setUser(u);
+    return { passwordRemoved };
+  }, []);
+
   // Every new account is a shopper and is signed in here. The 'verification-
   // required' branch belongs to the old buyer signup, which no request reaches
   // any more; verifySignUp below only finishes one already in flight.
@@ -259,7 +268,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user: effectiveUser, accountRole: user?.role ?? null, mode: buying ? 'BUY' : 'SELL', switchMode,
-        loading, signIn, signUp, verifySignUp, resendSignUpCode,
+        loading, signIn, signInWithGoogle, signUp, verifySignUp, resendSignUpCode,
         refreshUser, applyUser, signOut, dropSession,
       }}
     >

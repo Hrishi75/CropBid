@@ -18,6 +18,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../api/client';
 import { Button } from '../components/ui';
+import { GoogleButton } from '../components/GoogleButton';
 import { colors, radius, spacing } from '../theme';
 import type { AuthStackParamList } from '../navigation/types';
 
@@ -58,6 +59,8 @@ export default function LoginScreen() {
         <Text style={styles.tagline}>AI-powered crop trading</Text>
 
         <View style={styles.form}>
+          <GoogleButton disabled={submitting} />
+
           <Text style={styles.label}>Email or phone number</Text>
           <TextInput
             style={styles.input}
