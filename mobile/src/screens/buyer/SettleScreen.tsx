@@ -33,6 +33,7 @@ import { errorMessage } from '../../api/client';
 import type { DeliveryStatus, Transaction } from '../../api/types';
 import { money, timeAgo, unitLabel } from '../../lib/format';
 import RazorpayCheckout from '../../components/RazorpayCheckout';
+import { paymentsOff, useRetailRules } from '../../lib/retailRules';
 import { SupplyContracts } from '../../components/SupplyContracts';
 import { CROPBID_CONTACT_DISPLAY, whatsAppCropBid } from '../../lib/support';
 import { buyerPayable, dealMadeSeen, dealMadeText, freightLabel, markDealMadeSeen } from '../../lib/freight';
@@ -169,8 +170,10 @@ export default function SettleScreen() {
   const payAmount = tx ? buyerPayable(tx) : null;
   const canPay = !!tx && isBuyer && tx.paymentStatus === 'AWAITING_PAYMENT' && payAmount != null;
 
+  const noPayments = paymentsOff(useRetailRules().rules);
+
   async function onPayNow() {
-    if (!tx || paying) return;
+    if (!tx || paying || noPayments) return;
     setPaying(true);
     try {
       // Mint (or reuse) the Razorpay order, then hand it to the WebView checkout.
@@ -464,10 +467,12 @@ export default function SettleScreen() {
                         {canPay ? (
                           <Pressable
                             onPress={onPayNow}
-                            disabled={paying}
-                            style={({ pressed }) => [styles.btn, paying && { opacity: 0.5 }, pressed && { opacity: 0.9 }]}
+                            disabled={paying || noPayments}
+                            style={({ pressed }) => [styles.btn, (paying || noPayments) && { opacity: 0.5 }, pressed && { opacity: 0.9 }]}
                           >
-                            {paying ? (
+                            {noPayments ? (
+                              <Text style={styles.btnText}>Payment opens soon</Text>
+                            ) : paying ? (
                               <ActivityIndicator color="#f4f1ea" size="small" />
                             ) : (
                               <>

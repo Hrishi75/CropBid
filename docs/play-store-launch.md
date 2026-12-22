@@ -1,0 +1,231 @@
+# Launching the app on Google Play
+
+Checked against Google's and Expo's pages on 1 December 2026. Google changes
+these rules often, so where Play Console asks something different, follow Play
+Console.
+
+- App: CropBid, package `in.cropbid.app` (it can never change once uploaded)
+- Account: an **organization** account for CROPBID PRIVATE LIMITED, owned by
+  `hrishikesh.borkar@cropbid.in`, opened with the company's D-U-N-S number and
+  paid for on 22 December 2026 (organization verification was then pending)
+- Expo: account `cropbid`, project `@cropbid/cropbid`, linked in `app.json`
+- Builds: Expo EAS. Config is in `mobile/app.json` and `mobile/eas.json`
+
+## Before it goes public
+
+Testers can have it sooner. The public release waits for all of these:
+
+| What | Why | Who |
+|---|---|---|
+| Report and block | Google wants in-app ways to report content and users, and to block users, in apps that show what users post. Not built. | Code |
+| Nagpur shops with real stock | On 1 Dec the live API had no shops and no delivery cities, so a shopper has nothing to open. | Ops |
+| Remove or fix the test-looking onion lot | It was the only live lot: 400 kg at ₹700 a kg. | Ops |
+| Razorpay connected on the API | Until then the app says "Ordering opens soon" and nobody can order or pay. It opens by itself once both keys are set. Restart the app to see it. | Founder |
+| A real payment tested on a phone | The payment window is a web view, and its code says UPI cannot open the person's UPI app. Most shoppers pay by UPI, so fix that and test a real payment first. | Code, founder |
+| Company details in the app checked | Live on the website since #220. Check the app's About screen names CROPBID PRIVATE LIMITED too, so it matches the Play developer name. | Founder |
+| The wallet question settled | See "Wallet" below. | Founder |
+| Expo SDK 57 or later | `expo-doctor` reports a known memory bug in SDK 56's Hermes. SDK 57.0.9 has the fix. | Code |
+| The website and API deployed | `/delete-account` must be live, and the app reads `paymentsEnabled` and `canTopUp` from the API. An older API sends neither, and the app then treats payments as on. | Code |
+
+## Steps
+
+1. **Get a D-U-N-S number** for the company from Dun & Bradstreet India:
+   <https://www.dnb.co.in/duns/get-a-duns>, reason **Google Developer**. Done:
+   it was issued in December 2026 and shows on D&B's public lookup. D&B's record
+   must match the certificate of incorporation exactly, because Google compares
+   them.
+2. **Open an organization Play Console account** (US$25, one time) with the
+   D-U-N-S number. Done on 22 December 2026, signed up as `CropBid`, private
+   contact `info@cropbid.in`, public contact `info@cropbid.in` and
+   +91 63629 53105, declared a trader, and the app type "Any other financial
+   products or services" ticked because of the wallet. Google verifies the
+   company from the Certificate of Incorporation and a director's photo ID:
+   <https://support.google.com/googleplay/android-developer/answer/15633622>.
+   An organization account is not held to the 12-testers-for-14-days rule that
+   personal accounts are. The app is created as CropBid, English (India), free,
+   package `in.cropbid.app`.
+3. **Merge and deploy** this branch. Check <https://cropbid.in/delete-account>.
+4. **Link the Expo project** once, from `mobile/`. Done: `init` wrote the
+   project id and owner into `app.json`. For a new machine:
+
+   ```bash
+   npx eas-cli@latest login
+   ```
+
+   ```bash
+   npx eas-cli@latest init
+   ```
+
+5. **Build an APK and try it on a real Android phone**, ideally also one on
+   Android 9 or older:
+
+   ```bash
+   npx eas-cli@latest build --platform android --profile preview
+   ```
+
+   Check sign-up, log in, log out, taking and choosing a photo, the rates, the
+   schemes, Hindi and Marathi, deleting an account, and the checkout.
+6. **Build the Play Store file.** Let EAS create and keep the signing key. Do
+   not put a key file in the repo:
+
+   ```bash
+   npx eas-cli@latest build --platform android --profile production
+   ```
+
+7. **Create the app in Play Console** and upload the `.aab` file to
+   **Internal testing** by hand. `eas submit` can do later uploads, but it needs a
+   Google service account key. Keep that key in EAS, never in the repo.
+8. **Fill in the store listing and forms** with the answers below.
+9. **Test, then go public.** Work through the table above, then move the build
+   to Production and roll it out in stages.
+
+## Store listing
+
+**App name** (30 max): CropBid
+
+**Short description** (80 max): Buy and sell crops at mandi rates. Fresh produce delivered in Nagpur.
+
+**Category:** Shopping
+
+**Email:** info@cropbid.in
+
+**Website:** https://cropbid.in
+
+**Privacy policy:** https://cropbid.in/privacy
+
+**Full description** (4,000 max). Publish it only once people can order in Nagpur:
+
+> CropBid connects Indian farmers, shops and businesses directly, with the day's
+> mandi rates in view.
+>
+> FOR HOMES IN NAGPUR
+> Choose a local shop, see what is on its shelf and buy by the kilo. Delivery is
+> free when you spend ₹200 or more at one shop, and ₹30 below that. A ₹10
+> handling fee applies to each shop order.
+>
+> FOR FARMERS AND SELLERS
+> List your harvest or stock, receive offers and negotiate. Creating an account
+> and listing are free. CropBid charges 2% when a deal settles. Sellers apply
+> and are reviewed before they can sell.
+>
+> FOR BUSINESS BUYERS
+> Buy by the lot, make offers, or post what you need and let sellers come to you.
+> CropBid books the transport. Who pays for it is agreed with each deal. Business
+> buyers apply and are reviewed first.
+>
+> MANDI RATES AND FORECASTS
+> Check wholesale prices by crop and state, and see a forecast to help you
+> decide. Forecasts are estimates, not guarantees.
+>
+> GOVERNMENT SCHEMES
+> Read short summaries of farming schemes, with links to their official sites.
+>
+> The app is in English, Hindi and Marathi. Some screens are in English only.
+>
+> NOT A GOVERNMENT APP
+> CropBid is a private service. It is not affiliated with or endorsed by any
+> government body. Mandi prices come from the Government of India's AGMARKNET
+> data: https://agmarknet.gov.in and https://data.gov.in. You can check any
+> scheme at https://www.myscheme.gov.in.
+
+Do not add "quality checked", "verified produce", "instant payment", "official",
+or anything about loans or credit. None of it is true of the app today.
+
+**Graphics**, in `mobile/store/`:
+
+- `play-icon-512.png` is the app icon
+- `play-feature-1024x500.png` is the feature graphic
+- **Phone screenshots are still needed.** Google asks for 2 to 8 and recommends
+  at least four at 1080 x 1920. Take them from the real app once real shops are
+  live. Do not use the demo shops, because they do not exist.
+
+To redraw the graphics and app icons, run `npm ci` in `server/`, then run
+`node scripts/build-store-assets.mjs` from `mobile/`.
+
+## Play Console forms
+
+**App access:** some features need a login. Make three accounts on production
+for Google's reviewer: a shopper, an approved seller and an approved business
+buyer. Put their logins only in Play Console. Explain that shops are in Nagpur.
+
+| Form | Answer |
+|---|---|
+| Ads | No |
+| Target age | 18 and over only |
+| Government app | No |
+| News app | No |
+| Health features | None |
+| Content rating | Answer as a marketplace: users post listings and can send messages with bids and offers, and the app sells physical goods. No gambling. Auctions are for produce. |
+| Financial features | No loans, and no loan facilitator: business credit is a "coming soon" card that takes no applications. The wallet is still visible, so choose "Mobile payments and digital wallets" unless Google support says otherwise. |
+
+**Photo permissions:** the app uses Android's own photo picker and does not ask
+to read the photo library. It asks for the camera only to take a profile photo.
+It does not ask for the microphone. On Android 9 and older, taking a photo also
+needs the old storage permission, so do not block `WRITE_EXTERNAL_STORAGE`.
+
+### Data safety
+
+Check these answers against `/privacy` each time the app changes. They are a
+draft for whoever signs the form.
+
+- Is data encrypted in transit? **Yes**
+- Can people ask for their data to be deleted? **Yes**, at
+  `https://cropbid.in/delete-account`
+- Is data sold or used for ads? **No**
+- Sharing: check Google's definitions before answering. Razorpay, image hosting
+  and email work for CropBid as service providers. Other users see a person's
+  name, and a seller's listings, business details and photos.
+
+| Data collected | Why | Required? |
+|---|---|---|
+| Name, phone number | Account, orders, support | Yes |
+| Email | Account, password reset | No |
+| Address | Delivery, seller applications | Only for those features |
+| User ID | Account, security | Yes |
+| Other personal information: PAN, licence numbers, optional Farmer ID | Reviewing sellers and business buyers | Only to apply |
+| Payment information: seller's UPI ID or bank account | Paying sellers | No, but needed to be paid |
+| Purchase history and wallet history | Orders, deals, wallet | Only when used |
+| Photos | Listings, profile photo | No |
+| Messages sent with bids, offers and contracts | Making deals | No |
+| Other content people write: listings and requests | The marketplace | Only when used |
+
+The app does not use the phone's GPS, contacts or microphone, and has no
+analytics or crash reporting tool. Card and UPI details go to Razorpay, not to
+CropBid's servers. Adding any of those means changing this form and `/privacy`.
+
+## Wallet
+
+The wallet stays in the app, but people cannot add money until Razorpay is
+connected. **Connecting Razorpay turns top-ups on too.** Credits still cannot
+pay for anything, so settle these before connecting it:
+
+- **Google Play billing.** Google requires its own billing for virtual currency
+  sold in an app, and bars it when someone is buying physical goods. Its pages
+  do not cover prepaid credits for physical goods, so ask Play support.
+- **RBI prepaid rules.** Ask a lawyer whether holding people's money as credits
+  needs a licence or a licensed partner.
+
+If either is unresolved, change the server so top-ups stay off while checkout
+is on (`canTopUp` in `wallet.controller.ts`).
+
+## Business credit
+
+The app shows "Coming soon", with no form, amounts or terms. The website still
+takes applications. Before opening it in the app, get a signed lender and legal
+advice, check Google's loan rules for India, and update the Financial features
+form. Google's personal-loan rules describe loans to individual consumers and
+do not say whether business loans count.
+
+## Google's pages
+
+- [Target Android version](https://developer.android.com/google/play/requirements/target-sdk): new apps must target Android 16 (API 36), and this build does
+- [Choosing an account type](https://support.google.com/googleplay/android-developer/answer/13634885)
+- [The 12-tester rule](https://support.google.com/googleplay/android-developer/answer/14151465)
+- [User-generated content](https://support.google.com/googleplay/android-developer/answer/9876937)
+- [Account deletion](https://support.google.com/googleplay/android-developer/answer/13327111)
+- [Financial services](https://support.google.com/googleplay/android-developer/answer/9876821), [loans in India](https://support.google.com/googleplay/android-developer/answer/16604194) and the [financial features form](https://support.google.com/googleplay/android-developer/answer/13849271)
+- [Payments](https://support.google.com/googleplay/android-developer/answer/9858738)
+- [Misleading claims](https://support.google.com/googleplay/android-developer/answer/9888077)
+- [Photo and video permissions](https://support.google.com/googleplay/android-developer/answer/14115180)
+- [Store graphics](https://support.google.com/googleplay/android-developer/answer/9866151)
+- [Uploading with Expo](https://docs.expo.dev/submit/android/)

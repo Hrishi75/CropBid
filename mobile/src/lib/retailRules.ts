@@ -79,6 +79,14 @@ export function handlingFeeFor(rules: RetailRules): number {
   return rules.handlingFee ?? 0;
 }
 
+/**
+ * Whether payments are known to be off. Unknown (still loading, or an older
+ * server) is not off: the server still refuses a payment it cannot start.
+ */
+export function paymentsOff(rules: RetailRules | null): boolean {
+  return rules?.paymentsEnabled === false;
+}
+
 /** Rounded to paise, exactly as the server rounds a shop order's total. */
 export function toPaise(n: number): number {
   return Math.round(n * 100) / 100;

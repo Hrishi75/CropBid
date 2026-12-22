@@ -59,6 +59,7 @@ import { FadeInImage, PressScale } from '../../components/motion';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useCartLines } from '../../lib/cartLines';
+import { paymentsOff } from '../../lib/retailRules';
 import {
   createRetailPayment,
   placeRetailOrder,
@@ -208,7 +209,11 @@ export default function CheckoutScreen() {
   const blocked = bill.lines.length - bill.orderable.length;
   // Without the rules there is no honest delivery figure to send, and the
   // server would otherwise work one out that the shopper never saw.
-  const canPlace = !bill.loading && bill.orderable.length > 0 && bill.toPay !== null && !placing;
+  // No gateway, no order: placing one takes the shop's stock, and an order
+  // nobody can pay for would hold it until somebody cancelled.
+  const noPayments = paymentsOff(bill.rules);
+  const canPlace =
+    !bill.loading && bill.orderable.length > 0 && bill.toPay !== null && !placing && !noPayments;
 
   return (
     <KeyboardAvoidingView
@@ -320,6 +325,11 @@ export default function CheckoutScreen() {
       </ScrollView>
 
       <View style={styles.foot}>
+        {noPayments ? (
+          <Text style={styles.footNote}>
+            {t('Online payment is not open yet, so orders cannot be placed. Your basket is saved.')}
+          </Text>
+        ) : null}
         <PressScale
           onPress={canPlace ? placeOrder : undefined}
           scaleTo={0.98}
@@ -328,6 +338,8 @@ export default function CheckoutScreen() {
           <Text style={styles.placeText}>
             {placing
               ? 'Placing…'
+              : noPayments
+                ? t('Ordering opens soon')
               : bill.toPay === null
                 ? bill.rulesFailed ? "Couldn't load delivery charges" : 'Checking…'
                 : bill.orderCount > 1
@@ -411,6 +423,7 @@ const styles = StyleSheet.create({
   lineProblem: { fontFamily: font.sansMed, fontSize: 11.5, color: colors.ember, marginTop: 2 },
   lineAmount: { fontFamily: font.monoSemi, fontSize: 13.5, color: design.ink },
 
+  footNote: { fontFamily: font.sans, fontSize: 12.5, lineHeight: 18, color: design.ink2, marginBottom: 10 },
   foot: {
     paddingHorizontal: 14,
     paddingTop: 10,

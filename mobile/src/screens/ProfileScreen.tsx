@@ -116,16 +116,14 @@ export default function ProfileScreen() {
   }
 
   async function pickPhoto(source: 'camera' | 'library') {
-    const perm =
-      source === 'camera'
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(
-        'Permission needed',
-        source === 'camera' ? 'Allow camera access to take your photo.' : 'Allow photo access to pick your photo.',
-      );
-      return;
+    // Only the camera asks. The system photo picker needs no permission, and asking for one would put
+    // photo access on the Play listing for nothing.
+    if (source === 'camera') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission needed', 'Allow camera access to take your photo.');
+        return;
+      }
     }
 
     const options: ImagePicker.ImagePickerOptions = {

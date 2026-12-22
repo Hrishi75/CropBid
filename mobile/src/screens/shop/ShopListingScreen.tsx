@@ -98,11 +98,8 @@ export default function ShopListingScreen({ route, navigation }: Props) {
   }, [editId]);
 
   async function addPhotos() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to add a picture of this item.');
-      return;
-    }
+    // The system photo picker needs no permission, and asking for one would put
+    // photo access on the Play listing for nothing.
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,

@@ -18,6 +18,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { GovNotice } from '../components/GovNotice';
 import { Mono } from '../components/buyerKit';
 import { LoginSheet } from '../components/LoginSheet';
 import { PressScale, Pulse, glide } from '../components/motion';
@@ -292,6 +293,7 @@ export function ForecastBody() {
             {t("The forecast is a deterministic model over the Government of India's Agmarknet feed, plus, for most of the 30 board crops, the Indian harvest calendar and live CropBid activity. An explainable estimate to negotiate around, not a guarantee.")}
           </Text>
         )}
+        <GovNotice about="rates" />
       </ScrollView>
 
       <LoginSheet
