@@ -28,7 +28,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Animated, Dimensions, Image, KeyboardAvoidingView, Modal, PanResponder, Platform,
+  Animated, Dimensions, Image, KeyboardAvoidingView, Modal, PanResponder,
   Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -150,11 +150,12 @@ export function LoginSheet({
         <Pressable style={StyleSheet.absoluteFill} onPress={dismiss} accessibilityLabel="Close" />
       </Animated.View>
 
-      {/* Padding, on iOS, lifts the card clear of the keyboard as the form's
-          fields take focus. Android resizes the window itself. */}
+      {/* Padding lifts the card clear of the keyboard as the form's fields
+          take focus, on both platforms: Expo apps on Android are edge to edge,
+          so the window no longer shrinks for the keyboard. */}
       <KeyboardAvoidingView
         style={styles.wrap}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         pointerEvents="box-none"
       >
         <Animated.View

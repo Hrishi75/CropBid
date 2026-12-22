@@ -11,7 +11,6 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -238,7 +237,7 @@ export default function BriefScreen() {
   const cropOptions = [...CROPS, ...editCrops.filter((c) => !CROPS.includes(c))];
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 2, paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
