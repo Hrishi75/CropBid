@@ -81,7 +81,6 @@ export type RootStackParamList = {
   Rates: { tab?: 'rates' | 'forecast' } | undefined;
   Wallet: undefined;
   // Business credit, opened from the card on a buyer's wallet.
-  CreditApply: undefined;
   Schemes: undefined;
   Notifications: undefined;
 };

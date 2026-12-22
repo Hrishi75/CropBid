@@ -13,12 +13,18 @@
     "android": {
       "package": "in.cropbid.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#1f2d18",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -29,7 +35,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can add them to a crop listing."
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can add them to a crop listing.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use your camera so you can take your profile photo.",
+          "microphonePermission": false
         }
       ],
       [
@@ -41,6 +49,13 @@
           "backgroundColor": "#fbf9f3"
         }
       ]
-    ]
+    ],
+    "description": "Buy and sell crops and fresh produce at live mandi rates.",
+    "extra": {
+      "eas": {
+        "projectId": "1fa125ad-428b-4102-9d24-8197afc15258"
+      }
+    },
+    "owner": "cropbid"
   }
 }

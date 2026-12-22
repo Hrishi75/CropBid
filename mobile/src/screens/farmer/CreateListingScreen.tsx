@@ -127,11 +127,8 @@ function FarmListingScreen({ route, navigation }: Props) {
   }, [editId]);
 
   async function pickImages() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission needed', 'Allow photo access to attach images to your listing.');
-      return;
-    }
+    // The system photo picker needs no permission, and asking for one would put
+    // photo access on the Play listing for nothing.
     const remaining = Math.max(1, 5 - picked.length);
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],

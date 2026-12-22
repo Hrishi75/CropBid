@@ -374,8 +374,9 @@ export function PrivacyPolicyPage() {
 
         <Section title="Deleting your account">
           <p>
-            You can delete your account from Settings. If you have no settled trades, your
-            account and its data are deleted outright.
+            You can delete your account from Settings, or ask us to from{' '}
+            <Link to="/delete-account">the account deletion page</Link>. If you have no settled
+            trades, your account and its data are deleted outright.
           </p>
           <p>
             If you do have settled trades, we cannot erase the record of a completed

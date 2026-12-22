@@ -11,6 +11,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import api from '../api/client';
 import { IconSearch } from '../components/icons';
+import { GovNotice } from '../components/GovNotice';
 import { Mono } from '../components/buyerKit';
 import { PressScale, glide } from '../components/motion';
 import { colors, design, font } from '../theme';
@@ -114,6 +115,7 @@ export default function SchemesScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollPad}>
+        <GovNotice about="schemes" />
         {failed && <Text style={styles.note}>Could not load the schemes catalogue — check your connection and try again.</Text>}
         {!data && !failed && <Text style={styles.note}>Loading schemes…</Text>}
         {data && results.length === 0 && (
@@ -184,7 +186,7 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: font.sans, fontSize: 12.5, color: design.ink2 },
   chipTextOn: { color: '#f4f1ea' },
 
-  scrollPad: { paddingTop: 14, paddingBottom: 40 },
+  scrollPad: { paddingBottom: 40 },
 
   card: {
     marginHorizontal: 16, marginBottom: 10,

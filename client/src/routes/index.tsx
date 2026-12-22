@@ -176,6 +176,7 @@ const PublicDemandPage = lazyPage(() => import('../pages/PublicDemandPage'), 'Pu
 const EquipmentPage = lazyPage(() => import('../pages/EquipmentPage'), 'EquipmentPage');
 const AgriInputsPage = lazyPage(() => import('../pages/AgriInputsPage'), 'AgriInputsPage');
 const FaqPage = lazyPage(() => import('../pages/FaqPage'), 'FaqPage');
+const DeleteAccountPage = lazyPage(() => import('../pages/DeleteAccountPage'), 'DeleteAccountPage');
 const CareersPage = lazyPage(() => import('../pages/CareersPage'), 'CareersPage');
 const TermsPage = lazyPage(() => import('../pages/TermsPage'), 'TermsPage');
 const PrivacyPolicyPage = lazyPage(() => import('../pages/PrivacyPolicyPage'), 'PrivacyPolicyPage');
@@ -266,12 +267,13 @@ export function AppRoutes() {
           works as a farmer acquisition surface; only enquiring needs a login. */}
       <Route path="/equipment" element={<EquipmentPage />} />
       <Route path="/inputs" element={<AgriInputsPage />} />
-      {/* Linked from the footer, and the URL given to Google Play's Data Safety
-          form — it must stay publicly reachable without a login. */}
       <Route path="/faq" element={<FaqPage />} />
       <Route path="/careers" element={<CareersPage />} />
       <Route path="/terms" element={<TermsPage />} />
+      {/* Google Play is given both of these URLs: the privacy policy and where
+          to ask for an account to be deleted. Neither may need a login. */}
       <Route path="/privacy" element={<PrivacyPolicyPage />} />
+      <Route path="/delete-account" element={<DeleteAccountPage />} />
 
       {/* Public auth routes */}
       <Route path="/login" element={<LoginPage />} />

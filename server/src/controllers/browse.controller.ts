@@ -9,6 +9,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as browseService from '../services/browse.service';
 import { RETAIL_DELIVERY, RETAIL_HANDLING_FEE } from '../services/retailOrder.service';
+import { paymentsEnabled } from '../utils/paymentsEnabled';
 
 // GET /api/browse — Browse listings with filters
 export async function browseListings(req: Request, res: Response, next: NextFunction) {
@@ -94,6 +95,8 @@ export async function getRetailRules(_req: Request, res: Response, next: NextFun
       handlingFee: RETAIL_HANDLING_FEE,
       currency: 'INR',
       minOrderValue: 0,
+      // False until the payment gateway is connected: the app then takes no orders.
+      paymentsEnabled: paymentsEnabled(),
     });
   } catch (error) {
     next(error);

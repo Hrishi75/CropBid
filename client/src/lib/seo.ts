@@ -167,6 +167,14 @@ export const ROUTES: RouteMeta[] = [
     changefreq: 'weekly',
   },
   {
+    path: '/delete-account',
+    title: 'Delete Your CropBid Account',
+    description:
+      'How to delete your CropBid account and its data, from the app, the website or by email, and which records we have to keep.',
+    priority: '0.2',
+    changefreq: 'yearly',
+  },
+  {
     path: '/terms',
     title: 'Terms and Conditions',
     description:

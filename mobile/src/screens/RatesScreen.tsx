@@ -17,6 +17,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import api from '../api/client';
+import { GovNotice } from '../components/GovNotice';
 import { Mono } from '../components/buyerKit';
 import { PressScale, Pulse, glide } from '../components/motion';
 import { IconClose } from '../components/icons';
@@ -395,6 +396,7 @@ export function RatesBody({ onStamp }: { onStamp?: (stamp: RatesStamp | null) =>
             {t("Wholesale ₹ as reported by each market committee. The price is the middle of what the mandis reported, and the range is where most of them sat. “vs usual” compares each state's price today with that state's own average over earlier days, up to the last 30, and shows once there is an earlier day to compare with: a signal, not a forecast.")}
           </Text>
         )}
+        <GovNotice about="rates" />
       </ScrollView>
 
       <MandiSheet

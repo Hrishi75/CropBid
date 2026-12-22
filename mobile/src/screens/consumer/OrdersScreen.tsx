@@ -49,6 +49,7 @@ import { Mono } from '../../components/buyerKit';
 import { PressScale } from '../../components/motion';
 import { IconSprout } from '../../components/icons';
 import RazorpayCheckout from '../../components/RazorpayCheckout';
+import { paymentsOff, useRetailRules } from '../../lib/retailRules';
 import { useAuth } from '../../context/AuthContext';
 import {
   cancelRetailOrder,
@@ -144,6 +145,8 @@ export default function OrdersScreen() {
   const owed = groups.filter((g) => g.shopOrder && !g.shopOrder.paidAt && awaitingPayment(g));
   const owedTotal = Math.round(owed.reduce((sum, g) => sum + g.shopOrder!.totalAmount, 0) * 100) / 100;
 
+  const noPayments = paymentsOff(useRetailRules().rules);
+
   async function payOwed() {
     setOpening(true);
     try {
@@ -193,12 +196,12 @@ export default function OrdersScreen() {
                 {t('CropBid delivers it. The shop only sees your name.')}
               </Text>
               <PressScale
-                onPress={opening ? undefined : payOwed}
+                onPress={opening || noPayments ? undefined : payOwed}
                 scaleTo={0.98}
-                cardStyle={[styles.oweBtn, opening && { opacity: 0.6 }]}
+                cardStyle={[styles.oweBtn, (opening || noPayments) && { opacity: 0.6 }]}
               >
                 <Text style={styles.oweBtnText}>
-                  {opening ? t('Opening…') : `${t('Pay')} ${money(owedTotal, owed[0].shopOrder!.currency)}`}
+                  {noPayments ? t('Payment opens soon') : opening ? t('Opening…') : `${t('Pay')} ${money(owedTotal, owed[0].shopOrder!.currency)}`}
                 </Text>
               </PressScale>
             </View>

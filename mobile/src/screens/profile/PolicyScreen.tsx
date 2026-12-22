@@ -32,19 +32,8 @@ import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { WebView } from 'react-native-webview';
+import { SITE } from '../../lib/site';
 import { colors, design, font, radius, spacing } from '../../theme';
-
-/**
- * Where the live documents are.
- *
- * Overridable the same way `EXPO_PUBLIC_API_URL` is, and for the same reason:
- * these pages come from the web client, so a change to them cannot be seen in
- * the app until it deploys. Pointing this at a local `npm run dev -- --port
- * 5199` makes the pair testable together.
- *
- * Defaults to production, so an unset variable behaves exactly as before.
- */
-const SITE = process.env.EXPO_PUBLIC_SITE_URL || 'https://cropbid.in';
 
 /**
  * Tells the site it is being read inside the app.

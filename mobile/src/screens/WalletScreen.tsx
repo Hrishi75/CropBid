@@ -28,7 +28,7 @@ import {
 } from 'react-native';
 import { Alert } from '../lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import RazorpayCheckout, { type CheckoutOrder, type Handshake } from '../components/RazorpayCheckout';
 import { Mono } from '../components/buyerKit';
@@ -37,13 +37,12 @@ import { CreditCard } from '../components/CreditCard';
 import { PressScale } from '../components/motion';
 import {
   createWalletTopup,
-  fetchCredit,
   fetchWallet,
   verifyWalletTopup,
   walletEntries,
 } from '../api/endpoints';
 import { errorMessage } from '../api/client';
-import type { CreditApplication, Wallet, WalletEntry } from '../api/types';
+import type { Wallet, WalletEntry } from '../api/types';
 import { useAuth } from '../context/AuthContext';
 import { money, timeAgo } from '../lib/format';
 import { colors, design, font, radius, spacing } from '../theme';
@@ -59,7 +58,6 @@ const PRESETS = [100, 250, 500, 1000, 2000];
 
 export default function WalletScreen() {
   const insets = useSafeAreaInsets();
-  const nav = useNavigation<any>();
   const { t } = useTranslation();
   const { user } = useAuth();
 
@@ -71,10 +69,8 @@ export default function WalletScreen() {
   const [custom, setCustom] = useState('');
   const [starting, setStarting] = useState(false);
   // Business credit is for a business buyer (or a seller in buying mode, who
-  // is a BUYER here). Undefined until it loads, so the card does not flash the
-  // pitch at somebody whose application is already in.
+  // is a BUYER here). In the app it is "coming soon" only, see CreditCard.
   const isBuyer = user?.role === 'BUYER';
-  const [credit, setCredit] = useState<CreditApplication | null | undefined>(undefined);
   // Non-null opens the Razorpay modal.
   const [order, setOrder] = useState<CheckoutOrder | null>(null);
 
@@ -86,17 +82,13 @@ export default function WalletScreen() {
       const [w, page] = await Promise.all([fetchWallet(), walletEntries()]);
       setWallet(w);
       setEntries(page.entries);
-      // Its own catch: a failed credit fetch must not take the balance with it.
-      if (isBuyer) {
-        fetchCredit().then((c) => setCredit(c.application)).catch(() => {});
-      }
     } catch (e) {
       setError(errorMessage(e, 'Could not load your wallet.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isBuyer]);
+  }, []);
 
   // On focus, not just on mount: coming back from a top-up must show the money.
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -179,9 +171,7 @@ export default function WalletScreen() {
               </Text>
             </View>
 
-            {isBuyer && credit !== undefined ? (
-              <CreditCard application={credit} onApply={() => nav.navigate('CreditApply')} />
-            ) : null}
+            {isBuyer ? <CreditCard /> : null}
 
             {error ? (
               <View style={styles.errorBox}>
@@ -194,6 +184,14 @@ export default function WalletScreen() {
 
             <View style={styles.section}>
               <Mono style={styles.sectionLabel}>{t('ADD CREDITS')}</Mono>
+              {/* Only once the server has said top-ups can start. Offering one
+                  before that opens a payment that fails. */}
+              {wallet?.canTopUp === false ? (
+                <Text style={styles.limits}>
+                  {t('Adding money is not open yet. It opens here once online payment is connected.')}
+                </Text>
+              ) : (
+              <>
               <View style={styles.presets}>
                 {PRESETS.map((amount) => (
                   <PressScale
@@ -235,6 +233,8 @@ export default function WalletScreen() {
                   ? `${t('Between')} ₹${wallet.limits.min} ${t('and')} ₹${wallet.limits.max.toLocaleString('en-IN')} ${t('per top-up')}. 1 ${t('credit')} = ₹1.`
                   : ' '}
               </Text>
+              </>
+              )}
             </View>
 
             <View style={styles.historyHead}>

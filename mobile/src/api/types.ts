@@ -354,6 +354,11 @@ export interface RetailRules {
   /** Per shop order, whatever it comes to. Absent from servers before 2026-11-22, which charge none. */
   handlingFee?: number;
   currency: string;
+  /**
+   * False while the payment gateway is not connected. Absent from servers that
+   * predate it, which is not a no: only an explicit false stops an order.
+   */
+  paymentsEnabled?: boolean;
 }
 
 export interface TransactionStats {
@@ -531,6 +536,8 @@ export interface Wallet {
    * today: `spend()` exists on the server and nothing calls it.
    */
   canSpend: boolean;
+  /** False while the payment gateway is not connected. Absent from older servers, which is not a no. */
+  canTopUp?: boolean;
   limits: { min: number; max: number };
 }
 
@@ -552,50 +559,10 @@ export interface WalletTopupOrder {
   keyId: string;
 }
 
-// Business credit (server: services/credit.service). CropBid does not lend: an
-// application is read by a person and taken to a lending partner.
-export type CreditStatus = 'SUBMITTED' | 'IN_REVIEW' | 'APPROVED' | 'DECLINED';
-
-export interface CreditApplication {
-  id: string;
-  businessName: string;
-  gstin: string | null;
-  yearsInBusiness: number;
-  monthlyPurchase: number;
-  amountWanted: number;
-  repaymentDays: number;
-  purpose: string | null;
-  contactPhone: string;
-  status: CreditStatus;
-  approvedLimit: number | null;
-  reviewNote: string | null;
-  reviewedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface ExportOptions {
   ports: Array<{ code: string; name: string; city: string; state: string }>;
   docs: Array<{ code: string; label: string }>;
   moisture: { min: number; max: number };
-}
-
-export interface CreditRules {
-  minAmount: number;
-  maxAmount: number;
-  repaymentDays: number[];
-}
-
-export interface CreditApplicationInput {
-  businessName: string;
-  gstin?: string | null;
-  yearsInBusiness: number;
-  monthlyPurchase: number;
-  amountWanted: number;
-  repaymentDays: number;
-  purpose?: string | null;
-  contactPhone: string;
-  consent: boolean;
 }
 
 // Supply contracts (server: services/supplyContract.service). One price, a

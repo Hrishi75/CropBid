@@ -530,5 +530,15 @@
   "Log in to see all {{n}} crops": "सभी {{n}} फसलें देखने के लिए लॉग इन करें",
   "These {{n}} are a preview. An account is free, and it shows you the forecast for every crop, with the reasons behind it.": "ये {{n}} फसलें सिर्फ़ झलक हैं। खाता मुफ़्त है, और उसमें हर फसल का अनुमान कारणों के साथ दिखता है।",
   "Log in to search all {{n}} crops for “{{q}}”": "सभी {{n}} फसलों में “{{q}}” खोजने के लिए लॉग इन करें",
-  "{{shown}} OF {{n}} CROPS": "{{n}} में से {{shown}} फसलें"
+  "{{shown}} OF {{n}} CROPS": "{{n}} में से {{shown}} फसलें",
+  "Online payment is not open yet, so orders cannot be placed. Your basket is saved.": "ऑनलाइन भुगतान अभी शुरू नहीं हुआ है, इसलिए अभी ऑर्डर नहीं हो सकते। आपकी टोकरी सेव है।",
+  "Ordering opens soon": "ऑर्डर जल्द शुरू होंगे",
+  "Payment opens soon": "भुगतान जल्द शुरू होगा",
+  "Adding money is not open yet. It opens here once online payment is connected.": "पैसे जोड़ना अभी शुरू नहीं हुआ है। ऑनलाइन भुगतान जुड़ते ही यह यहाँ शुरू होगा।",
+  "Coming soon": "जल्द आ रहा है",
+  "Launching soon": "जल्द शुरू होगा",
+  "We are still working on business credit. There is nothing to apply for in the app yet.": "व्यापार क्रेडिट पर अभी काम चल रहा है। ऐप में अभी आवेदन करने के लिए कुछ नहीं है।",
+  "CropBid is a private service. It is not a government app and is not affiliated with or endorsed by any government body.": "CropBid एक निजी सेवा है। यह सरकारी ऐप नहीं है और किसी सरकारी संस्था से जुड़ा या उसके द्वारा समर्थित नहीं है।",
+  "Mandi prices come from the Government of India’s AGMARKNET data:": "मंडी भाव भारत सरकार के AGMARKNET डेटा से आते हैं:",
+  "Each scheme below opens its own official site. You can also check any scheme at:": "नीचे दी गई हर योजना से उसकी आधिकारिक साइट खुलती है। कोई भी योजना यहाँ भी देख सकते हैं:"
 }

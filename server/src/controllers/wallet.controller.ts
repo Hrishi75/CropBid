@@ -9,6 +9,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import * as walletService from '../services/wallet.service';
+import { paymentsEnabled } from '../utils/paymentsEnabled';
 
 // GET /api/wallet — balance and currency, creating the wallet on first read
 export async function getWallet(req: Request, res: Response, next: NextFunction) {
@@ -21,6 +22,9 @@ export async function getWallet(req: Request, res: Response, next: NextFunction)
       // hardcoding it, so the day checkout learns to spend credits the flag
       // flips in one place. See wallet.service `spend`.
       canSpend: false,
+      // False until the payment gateway is connected, so no top-up is offered
+      // that could not start.
+      canTopUp: paymentsEnabled(),
       limits: { min: walletService.MIN_TOPUP, max: walletService.MAX_TOPUP },
     });
   } catch (error) {

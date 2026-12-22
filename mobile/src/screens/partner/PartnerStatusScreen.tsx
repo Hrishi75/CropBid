@@ -21,6 +21,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -34,6 +35,7 @@ import { Mono } from '../../components/buyerKit';
 import { PressScale } from '../../components/motion';
 import { Wordmark } from '../../components/marks';
 import { useAuth } from '../../context/AuthContext';
+import { SITE } from '../../lib/site';
 import { PARTNER_STATUS_META, partnerApplication } from '../../lib/partner';
 import type { PartnerStatus } from '../../api/types';
 import { colors, design, font } from '../../theme';
@@ -198,6 +200,15 @@ export default function PartnerStatusScreen() {
         >
           <Text style={styles.signOutText}>Sign out</Text>
         </PressScale>
+
+        {/* There is no Profile tab behind this screen, so without this an
+            account waiting here could not be deleted from the app. */}
+        <PressScale
+          onPress={() => { void Linking.openURL(`${SITE}/delete-account`).catch(() => {}); }}
+          cardStyle={styles.deleteLink}
+        >
+          <Text style={styles.deleteLinkText}>Delete account</Text>
+        </PressScale>
       </ScrollView>
     </View>
   );
@@ -274,5 +285,7 @@ const styles = StyleSheet.create({
   linkChipText: { fontFamily: font.sansMed, fontSize: 12.5, color: design.ink2 },
 
   signOut: { alignSelf: 'flex-start', paddingVertical: 14, marginTop: 22 },
+  deleteLink: { alignSelf: 'flex-start', paddingVertical: 10 },
+  deleteLinkText: { fontFamily: font.sans, fontSize: 12.5, color: design.ink3, textDecorationLine: 'underline' },
   signOutText: { fontFamily: font.sansSemi, fontSize: 13.5, color: colors.ember },
 });
