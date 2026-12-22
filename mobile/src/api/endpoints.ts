@@ -58,8 +58,15 @@ export function refuseResetSession(user: User): void {
   );
 }
 
+// Only one sign-in runs at a time (AuthContext), so one that hangs would hold
+// up the next. This ends it, and the person can try again.
+const SIGN_IN_REQUEST = {
+  timeout: 30_000,
+  timeoutErrorMessage: 'This is taking too long. Check your connection and try again.',
+};
+
 export async function login(identifier: string, password: string): Promise<User> {
-  const { data } = await api.post<AuthResult>('/auth/login', { identifier, password });
+  const { data } = await api.post<AuthResult>('/auth/login', { identifier, password }, SIGN_IN_REQUEST);
 
   refuseResetSession(data.user);
 
@@ -80,6 +87,7 @@ export async function loginWithGoogle(
   const { data } = await api.post<AuthResult & { passwordRemoved?: boolean }>(
     '/auth/google',
     { credential, consent },
+    SIGN_IN_REQUEST,
   );
 
   refuseResetSession(data.user);
@@ -123,6 +131,7 @@ export async function signup(input: SignupInput): Promise<SignupResult> {
   const { data, status } = await api.post<AuthResult & { pendingSignup?: PendingSignup }>(
     '/auth/signup',
     input,
+    SIGN_IN_REQUEST,
   );
 
   if (status === 202 && data.pendingSignup) {
@@ -137,7 +146,7 @@ export async function signup(input: SignupInput): Promise<SignupResult> {
 // Buyer signup, step 2. The account is created by this call, so this is where a
 // buyer's session begins.
 export async function verifySignupOtp(pendingId: string, code: string): Promise<User> {
-  const { data } = await api.post<AuthResult>('/auth/signup/verify', { pendingId, code });
+  const { data } = await api.post<AuthResult>('/auth/signup/verify', { pendingId, code }, SIGN_IN_REQUEST);
   setAccessToken(data.accessToken);
   if (data.refreshToken) await setRefreshToken(data.refreshToken);
   return data.user;

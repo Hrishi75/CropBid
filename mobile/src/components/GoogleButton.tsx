@@ -24,15 +24,13 @@ import { SITE } from '../lib/site';
 import { ConsentBox, CONSENT_NEEDED } from './ConsentBox';
 import { colors, design, font } from '../theme';
 
-export function GoogleButton({ consent, disabled, onSignedIn }: {
+export function GoogleButton({ consent, onSignedIn }: {
   /** The form's own tickbox. Left out where the form has none. */
   consent?: boolean;
-  /** The form beside it is being sent. */
-  disabled?: boolean;
   onSignedIn?: () => void;
 }) {
   const { t } = useTranslation();
-  const { signInWithGoogle } = useAuth();
+  const { signInWithGoogle, signingIn } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [askConsent, setAskConsent] = useState(false);
@@ -74,7 +72,7 @@ export function GoogleButton({ consent, disabled, onSignedIn }: {
     }
   }
 
-  const off = busy || disabled;
+  const off = busy || signingIn;
   return (
     <View>
       {askConsent && consent === undefined ? (

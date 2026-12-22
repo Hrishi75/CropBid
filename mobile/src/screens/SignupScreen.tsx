@@ -81,7 +81,7 @@ const looksLikeEmail = (raw: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.tr
 
 export default function SignupScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
-  const { signUp } = useAuth();
+  const { signUp, signingIn } = useAuth();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -106,6 +106,7 @@ export default function SignupScreen() {
   const mismatch = confirm.length > 0 && confirm !== password;
 
   async function onSubmit() {
+    if (signingIn) return; // the keyboard's Go key is not greyed out
     const problem =
       name.trim().length < 2 ? 'Name must be at least 2 characters'
         : !isIndianMobile(phone) ? 'Enter a 10-digit mobile number'
@@ -164,7 +165,7 @@ export default function SignupScreen() {
             onChange={(v) => { setAgreed(v); setError(null); }}
             onOpen={(kind) => navigation.navigate('Policy', { kind })}
           />
-          <GoogleButton consent={agreed} disabled={submitting} />
+          <GoogleButton consent={agreed} />
 
           <Text style={styles.label}>Full name</Text>
           <TextInput
@@ -239,7 +240,7 @@ export default function SignupScreen() {
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.spacer} />
-          <Button label="Create account" onPress={onSubmit} loading={submitting} />
+          <Button label="Create account" onPress={onSubmit} loading={submitting} disabled={signingIn} />
         </View>
 
         <Pressable onPress={() => navigation.navigate('Login')} hitSlop={8}>

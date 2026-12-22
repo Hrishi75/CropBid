@@ -24,13 +24,14 @@ import type { AuthStackParamList } from '../navigation/types';
 
 export default function LoginScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
-  const { signIn } = useAuth();
+  const { signIn, signingIn } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function onSubmit() {
+    if (signingIn) return; // the keyboard's Go key is not greyed out
     if (!identifier.trim() || !password) {
       setError('Enter your phone number (or email) and password');
       return;
@@ -59,7 +60,7 @@ export default function LoginScreen() {
         <Text style={styles.tagline}>AI-powered crop trading</Text>
 
         <View style={styles.form}>
-          <GoogleButton disabled={submitting} />
+          <GoogleButton />
 
           <Text style={styles.label}>Email or phone number</Text>
           <TextInput
@@ -95,7 +96,7 @@ export default function LoginScreen() {
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <View style={styles.spacer} />
-          <Button label="Log in" onPress={onSubmit} loading={submitting} />
+          <Button label="Log in" onPress={onSubmit} loading={submitting} disabled={signingIn} />
         </View>
 
         <Pressable onPress={() => navigation.navigate('Signup')} hitSlop={8}>

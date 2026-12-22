@@ -29,7 +29,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Animated, Dimensions, Image, KeyboardAvoidingView, Modal, PanResponder, Platform,
-  Pressable, StyleSheet, Text, TextInput, View,
+  Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -66,7 +66,7 @@ export function LoginSheet({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const { signIn } = useAuth();
+  const { signIn, signingIn } = useAuth();
   const y = useRef(new Animated.Value(OFFSCREEN)).current;
   const fade = useRef(new Animated.Value(0)).current;
   // The Modal stays mounted until the card has slid away, so closing does not
@@ -128,6 +128,7 @@ export function LoginSheet({
   const go = (to: () => void) => { onClose(); to(); };
 
   async function submit() {
+    if (signingIn) return; // the keyboard's Go key is not greyed out
     if (!identifier.trim() || !password) {
       setError('Enter your phone number (or email) and password');
       return;
@@ -160,9 +161,20 @@ export function LoginSheet({
       >
         <Animated.View
           {...pan.panHandlers}
-          style={[styles.card, { marginBottom: Math.max(insets.bottom, 12), transform: [{ translateY: y }] }]}
+          style={[styles.card, { marginTop: insets.top + 12, marginBottom: Math.max(insets.bottom, 12), transform: [{ translateY: y }] }]}
         >
           <View style={styles.handle} />
+
+          {/* The card stops short of the top of the window and scrolls inside,
+              so a small phone, large text or the open keyboard cannot push the
+              Google button or the consent box out of reach. The handle stays
+              outside it: dragging that always closes the card. */}
+          <ScrollView
+            style={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
 
           {/* What they tapped, so the ask is about something concrete. Kept on
               the form step too: it is why they are logging in. */}
@@ -207,7 +219,7 @@ export function LoginSheet({
               <Text style={styles.title}>{t('Log in to CropBid')}</Text>
               <Text style={styles.bodyTight}>{t('With the phone number or email you signed up with.')}</Text>
 
-              <GoogleButton disabled={submitting} onSignedIn={onClose} />
+              <GoogleButton onSignedIn={onClose} />
 
               <Text style={styles.label}>{t('Email or phone number')}</Text>
               <TextInput
@@ -247,9 +259,9 @@ export function LoginSheet({
               {error ? <Text style={styles.error}>{error}</Text> : null}
 
               <PressScale
-                onPress={submitting ? undefined : submit}
+                onPress={signingIn ? undefined : submit}
                 scaleTo={0.97}
-                cardStyle={[styles.primary, styles.primaryForm, submitting && styles.primaryBusy]}
+                cardStyle={[styles.primary, styles.primaryForm, signingIn && styles.primaryBusy]}
               >
                 <Text style={styles.primaryText}>{submitting ? 'Logging in…' : 'Log in'}</Text>
               </PressScale>
@@ -261,6 +273,7 @@ export function LoginSheet({
               </Pressable>
             </>
           )}
+          </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -273,13 +286,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(20,20,15,0.45)',
   },
   wrap: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 12 },
+  // Shrinks to the window, never past it; at its own height when it fits.
   card: {
+    flexShrink: 1,
     backgroundColor: design.paper,
     borderRadius: 26,
     paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14,
     shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 24,
     shadowOffset: { width: 0, height: 10 }, elevation: 12,
   },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   handle: {
     alignSelf: 'center', width: 38, height: 4, borderRadius: 2,
     backgroundColor: design.line, marginBottom: 16,
