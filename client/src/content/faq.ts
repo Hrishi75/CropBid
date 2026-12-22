@@ -24,6 +24,7 @@
 
 import { CROPBID_CONTACT_DISPLAY } from './support';
 import { GRIEVANCE_OFFICER } from './grievance';
+import { COMPANY } from './company';
 
 export interface FaqItem {
   q: string;
@@ -134,10 +135,9 @@ export const FAQ_GROUPS: FaqGroup[] = [
     blurb: 'Who we are and how to reach us.',
     items: [
       {
-        // Mirrors /terms §1 and /privacy. Rewrite this answer the day the
-        // certificate arrives, when TermsPage's OPERATOR is filled in.
+        // Mirrors /terms §1 and /privacy; the details are in content/company.ts.
         q: 'Who runs CropBid?',
-        a: 'CropBid is based in India and operates only in India. The business is in the process of being incorporated, and until that completes it is run by its founder, who stands behind every commitment on this site. We will name the registered company and its address on our Terms and Privacy pages as soon as incorporation is done.',
+        a: `CropBid is run by ${COMPANY.name}. Its registered office is at ${COMPANY.address}. CropBid operates only in India.`,
       },
       {
         // CLAUDE.md §2d: names only, CropBid is the point of contact.

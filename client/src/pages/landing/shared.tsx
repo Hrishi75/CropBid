@@ -10,6 +10,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Building2, FileText, Mail, MapPin, Phone } from 'lucide-react';
+import { COMPANY } from '../../content/company';
+import { CROPBID_CONTACT_DISPLAY, CROPBID_TEL_HREF } from '../../content/support';
 
 export type CurrencyCode = 'INR' | 'USD' | 'EUR' | 'GBP';
 export type UnitCode = 'KG' | 'QUINTAL' | 'TONNE' | 'LITRE';
@@ -378,11 +381,21 @@ export function CBFooter() {
           ))}
         </div>
 
+        {/* Company details belong on the homepage, and the footer is what puts
+            them there. Names, numbers and the address stay as registered, so
+            they are not translated. One detail to a line; the icons are
+            decoration, so screen readers skip them. */}
+        <address className="cb-footer-company">
+          <span><Building2 aria-hidden="true" /><strong>{COMPANY.name}</strong></span>
+          <span><FileText aria-hidden="true" /><span>CIN: {COMPANY.cin}</span></span>
+          <span><MapPin aria-hidden="true" /><span>{COMPANY.address}</span></span>
+          <span><Phone aria-hidden="true" /><a href={CROPBID_TEL_HREF}>{CROPBID_CONTACT_DISPLAY}</a></span>
+          <span><Mail aria-hidden="true" /><a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a></span>
+        </address>
+
         <div className="cb-footer-bottom">
-          {/* No "Inc." — that reads as a US corporation, and CropBid is an
-              Indian business still being incorporated. The registered name
-              goes here once the certificate exists; see TermsPage's OPERATOR. */}
-          <span>© {new Date().getFullYear()} CropBid  ·  {t('All rights reserved')}</span>
+          {/* The registered name, never "Inc.", which reads as a US corporation. */}
+          <span>© {new Date().getFullYear()} {COMPANY.name}  ·  {t('All rights reserved')}</span>
           {/* Disclosures lived here as href="#" — restore it when that page
               exists. The other three are real. Terms and Privacy are the pair a
               payment provider and an app store both look for, and FAQ is what a

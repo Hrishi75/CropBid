@@ -14,13 +14,8 @@
 //
 // COMMERCIAL DECISIONS, NOT CODE, lifted to constants so they can be corrected
 // in one edit:
-//   OPERATOR   — the registered entity. Incorporation is in progress, so this
-//                stays empty and section 1 says so outright. Naming a company
-//                that does not exist yet is worse than saying "being
-//                incorporated": one is a false statement about who the
-//                customer's contract is with, the other is a true one.
-//                FILL THIS IN THE DAY THE CERTIFICATE ARRIVES, and add the
-//                registered address to section 18.
+//   COMPANY    — the registered entity, in content/company.ts, which every
+//                page that names the company reads.
 //   JURISDICTION — courts named in the governing-law clause. CropBid is based
 //                in India and operates only in India.
 //
@@ -37,16 +32,13 @@ import { Link } from 'react-router-dom';
 import { ArcMark, ArrowIcon, CBFooter } from './landing/shared';
 import { isEmbedded } from '../utils/embedded';
 import { SignInLink } from '../components/auth/SignInLink';
+import { CompanyDetails } from '../components/CompanyDetails';
+import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '26 November 2026';
+const UPDATED = '2 December 2026';
 const CONTACT = 'info@cropbid.in';
 
-/** Registered entity. Empty until incorporation completes — see the header note. */
-const OPERATOR = '';
-const OPERATOR_NAME = OPERATOR || 'CropBid';
-/** Drops the "being incorporated" wording the moment OPERATOR is filled in. */
-const INCORPORATED = OPERATOR !== '';
 const JURISDICTION = 'Pune, Maharashtra';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -92,7 +84,7 @@ export function TermsPage() {
             </span>
             <h1 className="cb-h1">Terms and Conditions</h1>
             <p className="cb-body rp-lede">
-              The agreement between you and {OPERATOR_NAME} when you use this platform to
+              The agreement between you and {COMPANY.name} when you use this platform to
               buy or sell. Last updated {UPDATED}.
             </p>
           </div>
@@ -100,20 +92,15 @@ export function TermsPage() {
 
         <Section title="1. Who these terms are with">
           <p>
-            {OPERATOR_NAME} operates this website and the CropBid Android app (together, the
+            {COMPANY.name} operates this website and the CropBid Android app (together, the
             "platform"). Using the platform, creating an account, listing produce, bidding or
             placing an order means you accept these terms. If you do not accept them, do not
             use the platform.
           </p>
-          {!INCORPORATED && (
-            <p>
-              <strong>CropBid is based in India and operates only in India.</strong> The
-              business is currently in the process of being incorporated. Until that completes,
-              the platform is run by its founder, who stands behind the commitments in these
-              terms. We will name the registered company and its address on this page as soon
-              as incorporation is done, and these terms will continue to apply to it.
-            </p>
-          )}
+          <CompanyDetails />
+          <p>
+            <strong>CropBid is based in India and operates only in India.</strong>
+          </p>
           <p>
             These terms sit alongside our{' '}
             <Link to="/privacy">Privacy Policy</Link>, which explains what we do with your
@@ -407,10 +394,10 @@ export function TermsPage() {
 
         <Section title="18. Contact">
           <p>
-            {OPERATOR_NAME}, {JURISDICTION}, India —{' '}
-            <a href={`mailto:${CONTACT}`}>{CONTACT}</a>. Questions about how the platform works
-            are answered on the <Link to="/faq">FAQ</Link>.
+            Questions about how the platform works are answered on the{' '}
+            <Link to="/faq">FAQ</Link>. For anything else, reach us here.
           </p>
+          <CompanyDetails />
         </Section>
       </main>
 

@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { Mono } from '../../components/buyerKit';
 import { PressScale } from '../../components/motion';
 import { IconArrow } from '../../components/icons';
+import { CROPBID_CONTACT_DISPLAY, CROPBID_CONTACT_PHONE } from '../../lib/support';
 import { useAuth } from '../../context/AuthContext';
 import { colors, design, font, radius, spacing } from '../../theme';
 
@@ -37,9 +38,9 @@ export const SUPPORT_EMAIL = 'info@cropbid.in';
 // and /terms read; change both together.
 const GRIEVANCE = {
   name: 'Hrishikesh Borkar',
-  email: 'hrishikesh.borkar@cropbid.in',
-  phoneDisplay: '+91 93070 98019',
-  phoneHref: 'tel:+919307098019',
+  email: SUPPORT_EMAIL,
+  phoneDisplay: CROPBID_CONTACT_DISPLAY,
+  phoneHref: `tel:+91${CROPBID_CONTACT_PHONE}`,
 };
 
 export default function HelpScreen() {

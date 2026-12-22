@@ -43,7 +43,7 @@ export function assertNoContactDetails(text: string | null | undefined, field = 
   const what = found === 'phone' ? 'a phone number' : found === 'email' ? 'an email address' : 'a chat link';
   throw new ApiError(
     400,
-    `${field} contains ${what}. Buyers and sellers reach each other through CropBid: call or WhatsApp ${CROPBID_CONTACT_PHONE}. Please remove it.`,
+    `${field} contains ${what}. Buyers and sellers reach each other through CropBid: call or WhatsApp +91 ${CROPBID_CONTACT_PHONE}. Please remove it.`,
     'CONTACT_DETAILS_NOT_ALLOWED',
   );
 }
