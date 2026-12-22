@@ -30,6 +30,7 @@ import {
 } from 'react-native';
 import { Alert } from '../../lib/alert';
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Mono } from '../../components/buyerKit';
 import { PressScale } from '../../components/motion';
@@ -67,6 +68,7 @@ function Timeline({ status }: { status: PartnerStatus }) {
 export default function PartnerStatusScreen() {
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { user, refreshUser, signOut } = useAuth();
   const app = partnerApplication(user);
   const [refreshing, setRefreshing] = useState(false);
@@ -207,7 +209,7 @@ export default function PartnerStatusScreen() {
           onPress={() => { void Linking.openURL(`${SITE}/delete-account`).catch(() => {}); }}
           cardStyle={styles.deleteLink}
         >
-          <Text style={styles.deleteLinkText}>Delete account</Text>
+          <Text style={styles.deleteLinkText}>{t('Delete account')}</Text>
         </PressScale>
       </ScrollView>
     </View>
