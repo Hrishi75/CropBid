@@ -259,6 +259,20 @@ model User {
   /// the two: a token minted by an EARLIER reset is not proof for this one.
   passwordResetAt DateTime?
 
+  /// Where phone notifications go (push.service): the Expo push address of the
+  /// one phone this account is signed in on. On the account rather than in a
+  /// table of devices because an account has ONE session (refreshToken above),
+  /// so every write that ends the session for safety clears this beside it, in
+  /// the same statement. A lost phone stops being told about deals the moment
+  /// the password is reset. Never leaves the server (safeUser).
+  pushToken    String?   @unique
+  /// Order and deal alerts on the phone. The bell in the app is unaffected.
+  pushUpdates  Boolean   @default(true)
+  /// Offers and news from CropBid. OFF until the person turns it on, and
+  /// pushOffersAt records when they did (§12: consent is recorded).
+  pushOffers   Boolean   @default(false)
+  pushOffersAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -1995,4 +2009,35 @@ model JobOpening {
   updatedAt   DateTime @updatedAt
 
   @@index([published, createdAt])
+}
+
+// =============================================================================
+// Offer broadcasts: what an admin sent to people who asked for offers
+// =============================================================================
+// Written by /admin/offers, one row per message sent. The rows are also what
+// the weekly limit is counted from (offerBroadcast.service).
+
+enum OfferAudience {
+  EVERYONE
+  SHOPPERS
+  FARMS
+  SHOPS
+  WHOLESALERS
+  BUYERS
+}
+
+model OfferBroadcast {
+  id         String        @id @default(uuid())
+  title      String
+  message    String
+  audience   OfferAudience
+  /// Shoppers of one delivery city, or null for the whole audience.
+  city       String?
+  /// How many phones it was sent to. Sent, not seen.
+  recipients Int
+
+  sentById  String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

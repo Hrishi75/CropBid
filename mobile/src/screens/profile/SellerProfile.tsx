@@ -36,6 +36,7 @@ import type { User } from '../../api/types';
 import type { ProfileParamList } from '../../navigation/types';
 import { accountTags, sellerDisplayName, sellerWords } from '../../lib/sellerType';
 import { colors, design, font } from '../../theme';
+import { pushAvailable } from '../../lib/push';
 import { MenuRow, SectionTitle, Tile, profileStyles as p } from './ShopperProfile';
 import { ModeSwitch } from '../../components/ModeSwitch';
 import { IconBasket, IconChevR } from '../../components/icons';
@@ -245,6 +246,14 @@ export function SellerProfile({
               label={t('Activity')}
               hint={t('Orders and payments')}
               onPress={() => nav.navigate('Notifications')}
+            />
+          ) : null}
+          {pushAvailable ? (
+            <MenuRow
+              Icon={IconBell2}
+              label={t('Notifications')}
+              hint={t('What we send to this phone')}
+              onPress={() => nav.navigate('NotificationPrefs')}
             />
           ) : null}
           <MenuRow

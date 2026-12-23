@@ -48,6 +48,14 @@
           "resizeMode": "contain",
           "backgroundColor": "#fbf9f3"
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#1f2d18",
+          "defaultChannel": "updates"
+        }
       ]
     ],
     "description": "Buy and sell crops and fresh produce at live mandi rates.",

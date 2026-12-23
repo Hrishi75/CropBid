@@ -78,7 +78,8 @@ export function DeleteAccountPage() {
           <p className="cb-body" style={{ marginBottom: 12 }}>
             If it has either, we keep the deal and payment records, because tax law and the other
             side of a deal need them. We remove your name, phone number, email, addresses, photo,
-            licence numbers and bank details from the account, and it can no longer be signed in to.
+            licence numbers, bank details and your phone's notification address from the account,
+            and it can no longer be signed in to.
           </p>
           <p className="cb-body">
             WhatsApp chats with us are kept separately. Ask us to delete them and we will. More is

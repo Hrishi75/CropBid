@@ -109,6 +109,7 @@ function safeUser<T extends Record<string, any>>(user: T) {
     passwordResetToken: ___,
     passwordResetExpires: ____,
     googleId: _____,
+    pushToken: ______,
     ...rest
   } = user;
   // Whether Google signs this account in, as a boolean: the id itself stays
@@ -637,7 +638,9 @@ export async function login(input: LoginInput) {
 // ---------------------------------------------------------------------------
 // Refresh — Get new access token using refresh token
 // ---------------------------------------------------------------------------
-export async function refresh(refreshToken: string, options: { appSession?: boolean } = {}) {
+// `signIn`: this is the app finishing a sign-in (startSession), not a later
+// refresh of the same session.
+export async function refresh(refreshToken: string, options: { appSession?: boolean; signIn?: boolean } = {}) {
   // 1. Verify the refresh token's signature and expiry
   let payload;
   try {
@@ -715,8 +718,16 @@ export async function refresh(refreshToken: string, options: { appSession?: bool
   // login.
   const rotated = await prisma.user.updateMany({
     where: { id: user.id, refreshToken: user.refreshToken },
-    // The HASH, never the token: see utils/refreshToken.
-    data: { refreshToken: hashRefreshToken(tokens.refreshToken) },
+    data: {
+      // The HASH, never the token: see utils/refreshToken.
+      refreshToken: hashRefreshToken(tokens.refreshToken),
+      // Signing in to the app takes the account off whatever phone it was on.
+      // That phone's session is over, and if this person says "Not now" here
+      // nothing else would stop it showing their deals. A website sign-in does
+      // NOT: the phone is still theirs, and a shop that opened its dashboard on
+      // a computer would stop hearing about new orders.
+      ...(options.signIn ? { pushToken: null } : {}),
+    },
   });
   if (rotated.count === 0) {
     throw new ApiError(401, 'Refresh token has been revoked');
@@ -820,8 +831,10 @@ export async function resetPassword(token: string, newPassword: string) {
       passwordResetToken: null,
       passwordResetExpires: null,
       // …and log out every existing session. If the password was reset because
-      // the account was compromised, this evicts the attacker too.
+      // the account was compromised, this evicts the attacker too, and stops
+      // their phone being sent this account's alerts.
       refreshToken: null,
+      pushToken: null,
       // An admin reset may be why they went looking for this link. They have
       // just chosen a password of their own, which is all the flag was waiting
       // for, so leaving it set would make them choose a second one.
@@ -918,6 +931,9 @@ export async function changePassword(
     data: {
       password: hashedPassword,
       refreshToken: hashRefreshToken(tokens.refreshToken),
+      // The phone signed in before this is signed out by it, so it stops
+      // being sent alerts too. It registers again at its next sign-in.
+      pushToken: null,
       passwordResetToken: null,
       passwordResetExpires: null,
       mustChangePassword: false,
@@ -1214,6 +1230,9 @@ export async function deleteAccount(userId: string, password: string) {
           location: null,
           avatar: null,
           refreshToken: null,
+          pushToken: null,
+          pushOffers: false,
+          pushOffersAt: null,
           passwordResetToken: null,
           passwordResetExpires: null,
           mustChangePassword: false,
@@ -2184,6 +2203,8 @@ export async function signInWithGoogle(credential: string, consent?: boolean) {
             ? {
                 googleId: identity.sub,
                 password: null,
+                // Whoever was signed in before is out, their phone included.
+                pushToken: null,
                 // A reset link in flight would set a password nobody here
                 // chose; the owner can ask for a fresh one.
                 passwordResetToken: null,

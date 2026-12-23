@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { Alert } from '../lib/alert';
+import { pushAvailable } from '../lib/push';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -463,11 +464,13 @@ export default function ProfileScreen() {
                 hint={t('Where your orders go')}
                 onPress={() => nav.navigate('AddressBook')}
               />
-              <Row
-                label={t('Notifications')}
-                hint={t('What this device tells you about')}
-                onPress={() => nav.navigate('NotificationPrefs')}
-              />
+              {pushAvailable ? (
+                <Row
+                  label={t('Notifications')}
+                  hint={t('What we send to this phone')}
+                  onPress={() => nav.navigate('NotificationPrefs')}
+                />
+              ) : null}
             </>
           ) : null}
 

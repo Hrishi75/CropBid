@@ -557,6 +557,7 @@ export async function updateUser(userId: string, data: { trustScore?: number; su
       // Suspending revokes the refresh token so any live session can't be renewed
       // and dies once the short-lived access token expires.
       updateData.refreshToken = null;
+      updateData.pushToken = null; // and their phone stops getting alerts
     } else {
       // Reinstating leaves the token null — the user simply logs in again.
       updateData.suspended = false;
@@ -1137,8 +1138,10 @@ export async function resetUserPassword(adminId: string, userId: string) {
         // somebody lost their way in, and if that is because the account was
         // taken, whoever took it goes with it. Any emailed reset link still in
         // flight dies too, since the password it would set is no longer the one
-        // the user has been told.
+        // the user has been told. The phone it was signed in on stops getting
+        // alerts for the same reason.
         refreshToken: null,
+        pushToken: null,
         passwordResetToken: null,
         passwordResetExpires: null,
       },

@@ -8,7 +8,17 @@ import * as notifController from '../controllers/notification.controller';
 
 const router = Router();
 
+// POST /api/notifications/phone/forget: stop sending to this phone. Before
+// authenticate on purpose: it is called when the session has already gone.
+router.post('/phone/forget', notifController.forgetPhone);
+
 router.use(authenticate);
+
+// PUT /api/notifications/phone: send this account's alerts to this phone
+router.put('/phone', notifController.registerPhone);
+
+// PATCH /api/notifications/preferences: order alerts and offers, on or off
+router.patch('/preferences', notifController.setPreferences);
 
 // GET /api/notifications — List my notifications
 router.get('/', notifController.getNotifications);

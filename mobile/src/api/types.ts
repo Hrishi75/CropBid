@@ -31,6 +31,10 @@ export interface User {
    *  chosen their own yet. The app has no screen for that change, so signing
    *  in is refused and they are sent to the website (see endpoints.login). */
   mustChangePassword?: boolean;
+  /** Which phone notifications this account wants (lib/phoneAlerts). Absent on
+   *  a server from before they existed. */
+  pushUpdates?: boolean;
+  pushOffers?: boolean;
   farmerProfile?: {
     // WHAT KIND OF SELLER THIS IS. The model is called FarmerProfile for
     // historical reasons and holds all three kinds; `sellerType` is the column

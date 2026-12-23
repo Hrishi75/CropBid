@@ -103,6 +103,11 @@ export const config = {
   // answers 503 and the web client shows no Google button.
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
 
+  // Phone notifications go through Expo, which needs no key from us. Set this
+  // only if "enhanced push security" is turned on in the Expo dashboard: Expo
+  // then refuses sends without it. Secret.
+  expoAccessToken: process.env.EXPO_ACCESS_TOKEN || '',
+
   // Razorpay (capture-only payments). In dev use TEST keys (rzp_test_...).
   // Leave blank to run with payments disabled — the API returns 503 on pay attempts.
   razorpay: {

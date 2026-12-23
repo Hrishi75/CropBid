@@ -83,6 +83,7 @@ export type RootStackParamList = {
   // Business credit, opened from the card on a buyer's wallet.
   Schemes: undefined;
   Notifications: undefined;
+  NotificationPrefs: undefined;
 };
 
 // Farmer app. Home is the shared storefront (the open market); the farm
@@ -120,6 +121,7 @@ export type FarmerStackParamList = {
   Wallet: undefined;
   Schemes: undefined;
   Notifications: undefined;
+  NotificationPrefs: undefined;
 };
 
 // Consumer app — buy any quantity directly from a farmer, no bidding. Cart is
@@ -144,8 +146,7 @@ export type ConsumerStackParamList = {
   // shopper checks now and then, not a place they live, and a tab slot is for
   // what they switch to many times a session.
   Orders: undefined;
-  // Shopper-only surfaces. A farmer has no basket, so no delivery addresses
-  // and no order notifications.
+  // Shopper-only: a farmer has no basket, so no delivery addresses.
   AddressBook: undefined;
   NotificationPrefs: undefined;
   // Help, about and the policies. On EVERY stack, because they are the pages
@@ -197,6 +198,8 @@ export type PartnerStackParamList = {
   Rates: { tab?: 'rates' | 'forecast' } | undefined;
   Wallet: undefined;
   Schemes: undefined;
+  Notifications: undefined;
+  NotificationPrefs: undefined;
 };
 
 // ProfileScreen (the "You" tab) is mounted in the buyer, farmer, and consumer

@@ -18,6 +18,7 @@ import { config } from './config';
 import { initializeSocket, releaseStrandedAuctions } from './socket';
 import { clearPlaintextRefreshTokens } from './utils/refreshToken';
 import { purgeExpiredSignInData } from './services/retention.service';
+import { checkReceipts } from './services/push.service';
 import { countSealedPayoutDetails, encryptStoredPayoutDetails } from './services/payoutDetails';
 import { assertEncryptionKeyValid, isEncryptionConfigured } from './utils/fieldCrypto';
 import { warmRates } from './services/rates.service';
@@ -142,6 +143,10 @@ if (config.nodeEnv !== 'test') {
   };
   setTimeout(purge, 60_000).unref();
   setInterval(purge, 60 * 60_000).unref();
+
+  // PHONE NOTIFICATIONS. Read what became of the pushes sent over 15 minutes
+  // ago, and forget phones the app was removed from (push.service).
+  setInterval(() => void checkReceipts(), 5 * 60_000).unref();
 }
 
 export { server };

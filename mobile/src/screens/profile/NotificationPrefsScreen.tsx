@@ -1,37 +1,91 @@
 // =============================================================================
-// NotificationPrefsScreen — what this device shows you
+// NotificationPrefsScreen: what we send to this phone
 // =============================================================================
-// SAYS WHAT IT ACTUALLY CONTROLS. There is no push infrastructure in the
-// product and no preference model on the server, so these switches change what
-// THIS INSTALL does and nothing else. Emails and WhatsApp messages the server
-// sends are not affected, and the page says that in as many words rather than
-// implying a reach it does not have.
+// SHOWS WHAT IS REALLY HAPPENING. A switch is on only when the account wants
+// it AND this phone may show it (lib/phoneAlerts), so one turned off in
+// Android's own settings reads as off here too, and is read again when they
+// come back from there. Android can block the whole app or just one kind, and
+// neither can be undone from here, so turning one on leads to the right page.
 //
-// A switch that silently does nothing is worse than a missing switch, because
-// the user cannot tell.
+// Two switches, because two kinds are sent. There was a third, for price
+// alerts, which nothing has ever sent.
 // =============================================================================
 
-import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Mono } from '../../components/buyerKit';
-import { DEFAULT_PREFS, loadPrefs, savePrefs, type Prefs } from '../../lib/prefs';
+import { errorMessage } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
+import { Alert } from '../../lib/alert';
+import { chooseAlerts, currentAlerts, type AlertChoice, type AlertState } from '../../lib/phoneAlerts';
+import { openKindSettings } from '../../lib/push';
 import { colors, design, font, radius, spacing } from '../../theme';
 
 export default function NotificationPrefsScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
-  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
+  const { user, refreshUser } = useAuth();
+  const [alerts, setAlerts] = useState<AlertState | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => { loadPrefs().then(setPrefs); }, []);
+  const load = useCallback(async () => {
+    if (user) setAlerts(await currentAlerts(user));
+  }, [user]);
 
-  // Written on every change rather than on leaving the screen: there is no save
-  // button, so a shopper who backs out immediately must still keep the choice.
-  function set<K extends keyof Prefs>(key: K, value: Prefs[K]) {
-    const next = { ...prefs, [key]: value };
-    setPrefs(next);
-    void savePrefs(next);
+  useEffect(() => {
+    void load();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void load(); });
+    return () => sub.remove();
+  }, [load]);
+
+  // Written on every change: there is no save button, so somebody who backs
+  // out straight away keeps the choice. The switch moves at once and goes back
+  // if it could not be saved.
+  async function set(key: keyof AlertChoice, value: boolean) {
+    if (!user || !alerts || saving) return;
+    if (value && alerts.muted[key]) {
+      Alert.alert(
+        t('Turned off in your phone settings'),
+        t('Your phone is set not to show this kind from CropBid. Turn it on there and it will work again.'),
+        [
+          { text: t('Not now'), style: 'cancel' },
+          { text: t('Open settings'), onPress: () => { void openKindSettings(key); } },
+        ],
+      );
+      return;
+    }
+    const before = alerts;
+    const other = key === 'updates' ? 'offers' : 'updates';
+    setAlerts({ ...alerts, [key]: value });
+    setSaving(true);
+    try {
+      const result = await chooseAlerts(user.id, {
+        [key]: value,
+        // Saved as shown, except a kind Android is hiding: that reads as off
+        // here without the person having said so.
+        ...(alerts.muted[other] ? {} : { [other]: alerts[other] }),
+      });
+      if (result === 'blocked') {
+        setAlerts(before);
+        Alert.alert(
+          t('Notifications are off for CropBid'),
+          t('Your phone is not letting CropBid show notifications. You can allow it in your phone settings.'),
+          [
+            { text: t('Not now'), style: 'cancel' },
+            { text: t('Open settings'), onPress: () => { void Linking.openSettings(); } },
+          ],
+        );
+      } else if (result !== 'left') {
+        await refreshUser().catch(() => {});
+      }
+    } catch (e) {
+      setAlerts(before);
+      Alert.alert(t('Could not save that'), errorMessage(e, t('Check your connection and try again.')));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -41,28 +95,24 @@ export default function NotificationPrefsScreen() {
     >
       <View style={styles.pad}>
         <Row
-          label={t('Order updates')}
-          hint={t('When an order is packed, on its way, or delivered.')}
-          value={prefs.orderUpdates}
-          onChange={(v) => set('orderUpdates', v)}
-        />
-        <Row
-          label={t('Price alerts')}
-          hint={t('When something you have bought before moves sharply at the mandi.')}
-          value={prefs.priceAlerts}
-          onChange={(v) => set('priceAlerts', v)}
+          label={t('Order and deal updates')}
+          hint={t('An order on its way, an offer answered, a payment due.')}
+          value={alerts?.updates ?? false}
+          disabled={!alerts || saving}
+          onChange={(v) => set('updates', v)}
         />
         <Row
           label={t('Offers and new shops')}
-          hint={t('Occasional, and off unless you turn it on.')}
-          value={prefs.offers}
+          hint={t('Twice a week at most. Off unless you turn it on.')}
+          value={alerts?.offers ?? false}
+          disabled={!alerts || saving}
           onChange={(v) => set('offers', v)}
         />
 
         <View style={styles.note}>
           <Mono style={styles.noteLabel}>{t('WHAT THESE COVER')}</Mono>
           <Text style={styles.noteText}>
-            {t('These settings apply to this device. Emails and WhatsApp messages about your orders are sent regardless, because they are how we reach you if something goes wrong with a delivery or a payment.')}
+            {t('These are the notifications your phone shows. Order and deal updates stay in Activity whatever you choose here, and emails about your account, such as a password reset, are separate.')}
           </Text>
         </View>
       </View>
@@ -71,8 +121,8 @@ export default function NotificationPrefsScreen() {
 }
 
 function Row({
-  label, hint, value, onChange,
-}: { label: string; hint: string; value: boolean; onChange: (v: boolean) => void }) {
+  label, hint, value, disabled, onChange,
+}: { label: string; hint: string; value: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
   return (
     <View style={styles.row}>
       <View style={styles.rowText}>
@@ -81,7 +131,9 @@ function Row({
       </View>
       <Switch
         value={value}
+        disabled={disabled}
         onValueChange={onChange}
+        accessibilityLabel={label}
         trackColor={{ false: design.line, true: colors.sage }}
         thumbColor={colors.surface}
       />
