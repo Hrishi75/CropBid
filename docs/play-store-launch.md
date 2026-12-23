@@ -70,11 +70,28 @@ Testers can have it sooner. The public release waits for all of these:
      new one. It is public, not a secret.
    - In Google Cloud Console, in the **same project** as that client, create an
      OAuth client of type **Android** with package `in.cropbid.app` and a SHA-1
-     fingerprint. One is needed for each signing key: the EAS key (run
-     `npx eas-cli@latest credentials --platform android` to see it), used by the
-     test APK, and the **Play app signing key** (Play Console, App integrity),
-     used by everything installed from Play. Missing the second means Google
-     sign-in works in the APK and fails from the Play Store.
+     fingerprint. **Four are needed, one for each signing key.** Keep all four:
+
+     | Key | SHA-1 starts with | Used by |
+     |---|---|---|
+     | EAS key | `19:33:18` | The test APK. Play Console calls it the upload key |
+     | Play, older phones | `33:1B:59` | Play installs on Android 16 and older |
+     | Play, classical | `D5:53:4A` | Play installs on Android 17 and newer |
+     | Play, post-quantum | `7D:75:90` | Play installs on Android 17 and newer |
+
+     `npx eas-cli@latest credentials --platform android` shows the EAS key.
+     **Play Console does not show all three Play keys.** On 2026-12-23 its page
+     (Protected with Play, Play Store protection, Manage Play app signing)
+     listed one classical key, the post-quantum key and the upload key. The key
+     for older phones was missing from Google Cloud, so the app said "Could not
+     sign you in with Google just now" on an Android 11 phone. Adding it fixed
+     that with no new build.
+
+     To see the key a phone really uses, read it from the app Play hands out:
+     Play Console, Test and release, Latest releases and bundles, pick the
+     version, Downloads, **Signed, universal APK**. Then run
+     `apksigner verify --print-certs <file>.apk` (Android SDK build tools).
+     Google can take a few minutes, sometimes hours, to accept a new key.
 
 5. **Build an APK and try it on a real Android phone**, ideally also one on
    Android 9 or older:
