@@ -46,6 +46,7 @@ export function getNavSections(role: Role | undefined, pendingCounts?: PendingCo
           { label: 'Analytics', path: '/admin/analytics' },
           { label: 'Incidents', path: '/admin/incidents' },
           { label: 'Careers', path: '/admin/careers' },
+          { label: 'App offers', path: '/admin/offers' },
         ],
       },
       {

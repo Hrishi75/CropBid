@@ -48,6 +48,9 @@ await write(svg(1024, 1024, mark(512, 512, 17, PAPER, EMBER), FOREST), `${assets
 await write(svg(1024, 1024, mark(512, 512, 13.5, PAPER, EMBER)), `${assets}/android-icon-foreground.png`);
 // Themed icon: Android tints it, so only the shape matters.
 await write(svg(1024, 1024, mark(512, 512, 13.5, '#ffffff', '#ffffff')), `${assets}/android-icon-monochrome.png`);
+// The small icon beside a notification. Android draws only its shape, in white,
+// so it has to be one colour on a clear background or it shows as a blob.
+await write(svg(96, 96, mark(48, 48, 2.1, '#ffffff', '#ffffff')), `${assets}/notification-icon.png`);
 // Android 12+ crops the splash image to a circle too.
 await write(svg(1024, 1024, mark(512, 512, 14, FOREST, EMBER)), `${assets}/splash-icon.png`);
 await write(svg(96, 96, mark(48, 48, 1.75, PAPER, EMBER), FOREST), `${assets}/favicon.png`, true);

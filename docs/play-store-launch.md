@@ -93,6 +93,25 @@ Testers can have it sooner. The public release waits for all of these:
      `apksigner verify --print-certs <file>.apk` (Android SDK build tools).
      Google can take a few minutes, sometimes hours, to accept a new key.
 
+   **Turn on phone notifications** once. Without this the app builds and runs,
+   but never asks about notifications and has no switches for them.
+
+   - In [Firebase](https://console.firebase.google.com) (free), create a project
+     and add an **Android** app with package `in.cropbid.app`. Skip the SHA-1.
+     Download `google-services.json`. Google Analytics is not needed: say no.
+   - In the Expo dashboard, open the project's Environment variables and add
+     `GOOGLE_SERVICES_JSON`, type **File**, for **preview** and **production**,
+     and upload that file. **Never put it in the repository**: it holds a Google
+     key and the repository is public.
+   - In Firebase, Project settings, Service accounts, **Generate new private
+     key**. In the Expo dashboard, Credentials, Android, `in.cropbid.app`, FCM V1
+     service account key, upload that second file, then delete it from the
+     computer. It is a real secret: never in the repo, an email or a chat.
+
+   Notifications then work from the next build. The API needs no new setting.
+   Offers are sent from Admin, App offers, and reach only people who turned on
+   "Offers and new shops".
+
 5. **Build an APK and try it on a real Android phone**, ideally also one on
    Android 9 or older:
 
@@ -102,7 +121,9 @@ Testers can have it sooner. The public release waits for all of these:
 
    Check sign-up, log in, Continue with Google (a new and an existing account),
    log out, taking and choosing a photo, the rates, the
-   schemes, Hindi and Marathi, deleting an account, and the checkout.
+   schemes, Hindi and Marathi, deleting an account, and the checkout. For
+   notifications: the card after the first login, one arriving with the app
+   closed, tapping it, and none arriving after logging out.
 6. **Build the Play Store file.** Let EAS create and keep the signing key. Do
    not put a key file in the repo:
 
@@ -201,6 +222,9 @@ to read the photo library. It asks for the camera only to take a profile photo.
 It does not ask for the microphone. On Android 9 and older, taking a photo also
 needs the old storage permission, so do not block `WRITE_EXTERNAL_STORAGE`.
 
+**Notifications:** Android 13 and newer ask the person first, after our own card.
+Offers are a separate switch that starts off.
+
 ### Data safety
 
 Check these answers against `/privacy` each time the app changes. They are a
@@ -209,7 +233,10 @@ draft for whoever signs the form.
 - Is data encrypted in transit? **Yes**
 - Can people ask for their data to be deleted? **Yes**, at
   `https://cropbid.in/delete-account`
-- Is data sold or used for ads? **No**
+- Is data sold or used for other companies' ads? **No**
+- Is any data used for **Advertising or marketing**? **Yes**, once offers are
+  sent. Google's own example of that purpose is "sending push notifications to
+  promote other products or services". Tick it for the rows marked below.
 - Sharing: check Google's definitions before answering. Razorpay, image hosting
   and email work for CropBid as service providers. Other users see a person's
   name, and a seller's listings, business details and photos.
@@ -221,8 +248,9 @@ If the form asks how accounts are made: username and password, and OAuth
 |---|---|---|
 | Name, phone number | Account, orders, support | Yes |
 | Email | Account, password reset, Continue with Google | No |
-| Address | Delivery, seller applications | Only for those features |
+| Address | Delivery, seller applications. The city also picks who gets an offer: Advertising or marketing, for people who turned offers on | Only for those features |
 | User ID, including the Google account id if they continue with Google | Account, security | Yes |
+| Device or other IDs: the phone's notification address | Order and deal alerts. Advertising or marketing, only for people who turned offers on | No |
 | Other personal information: PAN, licence numbers, optional Farmer ID | Reviewing sellers and business buyers | Only to apply |
 | Payment information: seller's UPI ID or bank account | Paying sellers | No, but needed to be paid |
 | Purchase history and wallet history | Orders, deals, wallet | Only when used |

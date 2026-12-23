@@ -9,6 +9,7 @@ import * as adminController from '../controllers/admin.controller';
 import * as creditController from '../controllers/credit.controller';
 import * as incidentController from '../controllers/incident.controller';
 import * as careerController from '../controllers/career.controller';
+import * as offerController from '../controllers/offerBroadcast.controller';
 
 const router = Router();
 
@@ -71,6 +72,11 @@ router.patch('/credit-applications/:id', creditController.adminReview);
 router.get('/incidents', incidentController.list);
 router.post('/incidents', incidentController.create);
 router.patch('/incidents/:id', incidentController.update);
+
+// GET  /api/admin/offers  : what was sent, and how many phones each group reaches
+// POST /api/admin/offers  : send one to phones that asked for offers (audited)
+router.get('/offers', offerController.page);
+router.post('/offers', offerController.send);
 
 // GET    /api/admin/jobs      : every job, drafts included
 // POST   /api/admin/jobs      : add a job (a draft unless published is true)

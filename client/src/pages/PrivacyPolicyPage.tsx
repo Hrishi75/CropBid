@@ -28,7 +28,7 @@ import { CompanyDetails } from '../components/CompanyDetails';
 import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '2 December 2026';
+const UPDATED = '23 December 2026';
 const CONTACT = 'info@cropbid.in';
 
 function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
@@ -202,6 +202,12 @@ export function PrivacyPolicyPage() {
             transaction.
           </p>
           <p>
+            <strong>Notifications on your phone.</strong> If you turn them on in the Android
+            app, we keep the address Google and Expo give that phone so we can send to it, which
+            kinds you want, and the date you said yes to offers. Nothing is sent until you turn
+            them on. We delete the address when you sign out on that phone.
+          </p>
+          <p>
             <strong>Technical data.</strong> Standard server logs, and an internal audit log of
             significant account actions (for example account deletion) used for security and
             dispute resolution.
@@ -269,7 +275,14 @@ export function PrivacyPolicyPage() {
             notifications about your trades, and to detect and prevent abuse of the platform.
           </p>
           <p>
-            We do not sell your personal data, and we do not use it for advertising.
+            <strong>Offers and news from CropBid</strong> go to your phone only if you turn on
+            &ldquo;Offers and new shops&rdquo; in the app. It is off until you do, and you can
+            turn it off again in the app at any time. To choose who gets a message we use only
+            your city and whether you shop, sell or buy in bulk.
+          </p>
+          <p>
+            We do not sell your personal data, and we do not use it for anyone else's
+            advertising.
           </p>
         </Section>
 
@@ -293,6 +306,11 @@ export function PrivacyPolicyPage() {
           <p>
             <strong>Google (sign-in)</strong>: only if you choose to continue with Google,
             Google learns that you are signing in to CropBid, under Google's own privacy policy.
+          </p>
+          <p>
+            <strong>Expo and Google (Firebase)</strong>: if you turn on notifications in the
+            Android app, they carry each one to your phone. They receive that phone's address
+            and what the notification says, which can include a name, a crop or an amount.
           </p>
           <p>
             <strong>Meta (WhatsApp)</strong> — your phone number and a one-time code, to
@@ -335,7 +353,7 @@ export function PrivacyPolicyPage() {
         <Section title="Where your data is held">
           <p>
             CropBid itself operates only in India. Some of the providers we rely on to run the
-            platform — hosting, image storage, messaging — are international companies that may
+            platform — hosting, image storage, messaging, notifications — are international companies that may
             store or process data on servers outside India, including in the United States and
             Europe. Where that happens we rely on the provider's contractual data-protection
             commitments. Payments are processed by Razorpay in India.

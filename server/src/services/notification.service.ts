@@ -1,9 +1,11 @@
 // =============================================================================
 // Notification Service — Create, Read, Push Notifications
 // =============================================================================
-// DUAL-CHANNEL DELIVERY:
+// THREE CHANNELS:
 // 1. Database — All notifications are stored for history/offline access
 // 2. Socket.io — If the user is connected, push it in real-time
+// 3. The phone, with the app closed (push.service), if they are signed in on
+//    one and have not turned order and deal alerts off
 //
 // WHY BOTH?
 // If the user is online, they see the notification instantly (Socket.io).
@@ -28,6 +30,7 @@
 
 import { prisma } from '../lib/prisma';
 import { getIO } from '../socket';
+import { pushToUser } from './push.service';
 
 interface CreateNotificationInput {
   userId: string;
@@ -56,7 +59,8 @@ export async function createNotification(input: CreateNotificationInput) {
 }
 
 /**
- * Tell a connected client about a row that has already been written.
+ * Tell a connected client, and the person's phone, about a row that has
+ * already been written.
  *
  * Its own function because a caller that has to write the row itself still
  * wants the push: notification.helpers writes the payout nag inside a
@@ -66,7 +70,10 @@ export async function createNotification(input: CreateNotificationInput) {
  * Best-effort by contract: the row is the source of truth and the client
  * picks it up on its next fetch, so this never throws at its caller.
  */
-export function pushNotification(notification: { id: string; userId: string; type: string }) {
+export function pushNotification(notification: { id: string; userId: string; type: string; title: string; message: string }) {
+  // Not awaited and never throws: sending must not hold up, or undo, whatever
+  // the notification is about.
+  void pushToUser(notification);
   try {
     const io = getIO();
     if (io) {

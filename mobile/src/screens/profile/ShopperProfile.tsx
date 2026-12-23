@@ -34,6 +34,7 @@ import { fetchWallet } from '../../api/endpoints';
 import type { User } from '../../api/types';
 import type { ProfileParamList } from '../../navigation/types';
 import { colors, design, font } from '../../theme';
+import { pushAvailable } from '../../lib/push';
 
 export function ShopperProfile({
   user, photo, uploading, refreshing, signingOut,
@@ -161,12 +162,14 @@ export function ShopperProfile({
       <SectionTitle>{t('Settings')}</SectionTitle>
       <View style={styles.pad}>
         <View style={styles.group}>
-          <MenuRow
-            Icon={IconBell2}
-            label={t('Notifications')}
-            hint={t('What this device tells you about')}
-            onPress={() => nav.navigate('NotificationPrefs')}
-          />
+          {pushAvailable ? (
+            <MenuRow
+              Icon={IconBell2}
+              label={t('Notifications')}
+              hint={t('What we send to this phone')}
+              onPress={() => nav.navigate('NotificationPrefs')}
+            />
+          ) : null}
           <MenuRow
             Icon={IconShare}
             label={t('Share CropBid')}

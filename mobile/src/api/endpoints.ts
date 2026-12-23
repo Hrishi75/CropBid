@@ -818,6 +818,20 @@ export async function markAllNotificationsRead(): Promise<void> {
   await api.patch('/notifications/read-all');
 }
 
+/** Send this account's alerts to this phone. */
+export async function registerPhone(token: string): Promise<void> {
+  await api.put('/notifications/phone', { token });
+}
+
+/** Stop them. Works signed out, which is when it is usually needed. */
+export async function forgetPhone(userId: string, token: string): Promise<void> {
+  await api.post('/notifications/phone/forget', { userId, token });
+}
+
+export async function setNotificationPreferences(prefs: { updates: boolean; offers: boolean }): Promise<void> {
+  await api.patch('/notifications/preferences', prefs);
+}
+
 // --- Live auctions (read via REST; bidding stays on the web client's socket) ---
 export async function listAuctions(): Promise<Auction[]> {
   const { data } = await api.get<Auction[]>('/auctions');

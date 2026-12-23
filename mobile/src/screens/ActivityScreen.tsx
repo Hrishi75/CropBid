@@ -27,6 +27,8 @@ function toneFor(type: string): string {
       return colors.sage;
     case 'BID_REJECTED':
       return colors.error;
+    case 'OFFER':
+      return colors.wheat;
     case 'NEW_BID':
     case 'BID_COUNTERED':
     case 'FREIGHT_QUOTED': // delivery priced: the buyer can pay now

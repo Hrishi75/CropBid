@@ -16,7 +16,7 @@
 // both the farmer and the buyer stack rather than taking a tab in either — both
 // bars are already full, and it is a place you go to, not a place you live.
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { takeForecast } from '../lib/resumeAfterLogin';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -24,6 +24,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { Loading } from '../components/ui';
+import { PushHost } from '../components/PushHost';
 import LoginScreen from '../screens/LoginScreen';
 import SignupScreen from '../screens/SignupScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
@@ -206,6 +207,11 @@ function BuyerNavigator() {
         component={ActivityScreen}
         options={{ headerShown: true, title: t('Activity'), animation: 'slide_from_right' }}
       />
+      <RootStack.Screen
+        name="NotificationPrefs"
+        component={NotificationPrefsScreen}
+        options={{ headerShown: true, title: t('Notifications'), animation: 'slide_from_right' }}
+      />
     </RootStack.Navigator>
   );
 }
@@ -328,6 +334,11 @@ function FarmerNavigator() {
         name="Notifications"
         component={ActivityScreen}
         options={{ headerShown: true, title: t('Activity'), animation: 'slide_from_right' }}
+      />
+      <FarmerStack.Screen
+        name="NotificationPrefs"
+        component={NotificationPrefsScreen}
+        options={{ headerShown: true, title: t('Notifications'), animation: 'slide_from_right' }}
       />
     </FarmerStack.Navigator>
   );
@@ -525,6 +536,16 @@ function PartnerNavigator() {
         component={SchemesScreen}
         options={{ headerShown: true, title: t('Sarkari Yojana'), presentation: 'card', animation: 'slide_from_right' }}
       />
+      <PartnerStack.Screen
+        name="Notifications"
+        component={ActivityScreen}
+        options={{ headerShown: true, title: t('Activity'), animation: 'slide_from_right' }}
+      />
+      <PartnerStack.Screen
+        name="NotificationPrefs"
+        component={NotificationPrefsScreen}
+        options={{ headerShown: true, title: t('Notifications'), animation: 'slide_from_right' }}
+      />
     </PartnerStack.Navigator>
   );
 }
@@ -634,11 +655,15 @@ function needsApplication(user: User): boolean {
 export default function RootNavigator() {
   const { user, loading } = useAuth();
   const navRef = useNavigationContainerRef<any>();
+  // The tree whose screens are up, so a tapped notification waits for them.
+  const [readyTree, setReadyTree] = useState<string | null>(null);
+  const openActivity = useCallback(() => navRef.navigate('Notifications'), [navRef]);
   if (loading) return <Loading />;
   // Runs once per tree. A guest who logged in from the forecast's preview goes
   // back to it, over the new tree's own first screen so Back still works.
   const onReady = () => {
     if (user && takeForecast()) navRef.navigate('Rates', { tab: 'forecast' });
+    setReadyTree(tree);
   };
   // ONE KEY PER TREE, so switching trees starts a fresh history. The container
   // otherwise hands the old history to the new tree, which keeps any screen
@@ -650,6 +675,7 @@ export default function RootNavigator() {
         : isPendingPartner(user) ? 'pending'
           : user.role;
   return (
+    <>
     <NavigationContainer key={tree} ref={navRef} onReady={onReady}>
       {!user ? (
         <GuestNavigator />
@@ -671,5 +697,10 @@ export default function RootNavigator() {
         <BuyerNavigator />
       )}
     </NavigationContainer>
+    <PushHost
+      inApp={readyTree === tree && !['guest', 'phone', 'apply'].includes(tree)}
+      onOpenActivity={openActivity}
+    />
+    </>
   );
 }

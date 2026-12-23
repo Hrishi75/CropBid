@@ -30,6 +30,7 @@ import {
 import type { User } from '../../api/types';
 import { companyTypeLabel } from '../../lib/companyType';
 import { colors, design, font } from '../../theme';
+import { pushAvailable } from '../../lib/push';
 import { MenuRow, SectionTitle, Tile, profileStyles as p } from './ShopperProfile';
 import { postRoute, restocksByList } from '../../lib/restock';
 
@@ -174,6 +175,14 @@ export function BuyerProfile({
       <SectionTitle>{t('Help & legal')}</SectionTitle>
       <View style={p.pad}>
         <View style={p.group}>
+          {pushAvailable ? (
+            <MenuRow
+              Icon={IconBell2}
+              label={t('Notifications')}
+              hint={t('What we send to this phone')}
+              onPress={() => nav.navigate('NotificationPrefs')}
+            />
+          ) : null}
           <MenuRow Icon={IconHelp} label={t('Help')} hint={t('Write to us at info@cropbid.in')} onPress={() => nav.navigate('Help')} />
           <MenuRow Icon={IconInfo} label={t('About CropBid')} hint={t('What we do, and what we charge')} onPress={() => nav.navigate('About')} />
           <MenuRow Icon={IconShield} label={t('Privacy policy')} onPress={() => nav.navigate('Policy', { kind: 'privacy' })} />

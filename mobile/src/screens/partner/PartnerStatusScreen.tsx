@@ -39,6 +39,7 @@ import { useAuth } from '../../context/AuthContext';
 import { SITE } from '../../lib/site';
 import { PARTNER_STATUS_META, partnerApplication } from '../../lib/partner';
 import type { PartnerStatus } from '../../api/types';
+import { pushAvailable } from '../../lib/push';
 import { colors, design, font } from '../../theme';
 
 // The three review stages, as a timeline. Which dot is lit depends on status.
@@ -177,6 +178,11 @@ export default function PartnerStatusScreen() {
           {/* Somebody waiting on a decision has no Profile tab to reach these
               from, and they are exactly the person most likely to want the
               terms or a way to ask a question. */}
+          {pushAvailable ? (
+            <PressScale onPress={() => nav.navigate('NotificationPrefs')} cardStyle={styles.linkChip}>
+              <Text style={styles.linkChipText}>Notifications</Text>
+            </PressScale>
+          ) : null}
           <PressScale onPress={() => nav.navigate('Help')} cardStyle={styles.linkChip}>
             <Text style={styles.linkChipText}>Help</Text>
           </PressScale>
