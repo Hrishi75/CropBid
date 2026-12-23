@@ -8,9 +8,14 @@ import * as notificationService from '../services/notification.service';
 import * as pushService from '../services/push.service';
 
 const phoneSchema = z.object({ token: z.string().max(200).refine(pushService.isPushToken, 'That is not a push token') });
-const forgetSchema = phoneSchema.extend({ userId: z.string().min(1).max(100) });
+// Who the app was acting for. People share phones, so a slow request started by
+// one account can leave with the next one's credentials: without this it would
+// sign that person up for notifications, or offers, they never agreed to.
+const userId = z.string().min(1).max(100);
+const forgetSchema = phoneSchema.extend({ userId });
+const registerSchema = phoneSchema.extend({ userId });
 const preferencesSchema = z
-  .object({ updates: z.boolean().optional(), offers: z.boolean().optional() })
+  .object({ userId, updates: z.boolean().optional(), offers: z.boolean().optional() })
   .refine((v) => v.updates !== undefined || v.offers !== undefined, 'Say what to change');
 
 const invalid = (res: Response, error: z.ZodError) =>
@@ -66,12 +71,23 @@ export async function markAllAsRead(req: Request, res: Response, next: NextFunct
   }
 }
 
-// PUT /api/notifications/phone: this account is signed in on this phone
+// A 403, not a 401: signing in again is not what is wrong.
+const forAnotherAccount = (req: Request, res: Response, named: string) => {
+  if (named === req.user!.userId) return false;
+  res.status(403).json({ message: 'That was for another account' });
+  return true;
+};
+
+// PUT /api/notifications/phone: this account is signed in on this phone. The
+// phone's session comes in X-Refresh-Token, the header /auth/refresh takes.
 export async function registerPhone(req: Request, res: Response, next: NextFunction) {
   try {
-    const parsed = phoneSchema.safeParse(req.body);
+    const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
-    await pushService.registerPhone(req.user!.userId, parsed.data.token);
+    if (forAnotherAccount(req, res, parsed.data.userId)) return;
+    const session = req.get('x-refresh-token');
+    if (!session) return res.status(401).json({ message: 'Sign in again to turn on notifications' });
+    await pushService.registerPhone(req.user!.userId, parsed.data.token, session);
     res.json({ ok: true });
   } catch (error) {
     next(error);
@@ -91,11 +107,12 @@ export async function forgetPhone(req: Request, res: Response, next: NextFunctio
   }
 }
 
-// PATCH /api/notifications/preferences: { updates?, offers? }
+// PATCH /api/notifications/preferences: { userId, updates?, offers? }
 export async function setPreferences(req: Request, res: Response, next: NextFunction) {
   try {
     const parsed = preferencesSchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
+    if (forAnotherAccount(req, res, parsed.data.userId)) return;
     res.json(await pushService.setPushPreferences(req.user!.userId, parsed.data));
   } catch (error) {
     next(error);

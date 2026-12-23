@@ -638,7 +638,9 @@ export async function login(input: LoginInput) {
 // ---------------------------------------------------------------------------
 // Refresh — Get new access token using refresh token
 // ---------------------------------------------------------------------------
-export async function refresh(refreshToken: string, options: { appSession?: boolean } = {}) {
+// `signIn`: this is the app finishing a sign-in (startSession), not a later
+// refresh of the same session.
+export async function refresh(refreshToken: string, options: { appSession?: boolean; signIn?: boolean } = {}) {
   // 1. Verify the refresh token's signature and expiry
   let payload;
   try {
@@ -716,8 +718,16 @@ export async function refresh(refreshToken: string, options: { appSession?: bool
   // login.
   const rotated = await prisma.user.updateMany({
     where: { id: user.id, refreshToken: user.refreshToken },
-    // The HASH, never the token: see utils/refreshToken.
-    data: { refreshToken: hashRefreshToken(tokens.refreshToken) },
+    data: {
+      // The HASH, never the token: see utils/refreshToken.
+      refreshToken: hashRefreshToken(tokens.refreshToken),
+      // Signing in to the app takes the account off whatever phone it was on.
+      // That phone's session is over, and if this person says "Not now" here
+      // nothing else would stop it showing their deals. A website sign-in does
+      // NOT: the phone is still theirs, and a shop that opened its dashboard on
+      // a computer would stop hearing about new orders.
+      ...(options.signIn ? { pushToken: null } : {}),
+    },
   });
   if (rotated.count === 0) {
     throw new ApiError(401, 'Refresh token has been revoked');

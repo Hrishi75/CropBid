@@ -559,5 +559,7 @@
   "Notifications are off for CropBid": "CropBid च्या सूचना बंद आहेत",
   "Your phone is not letting CropBid show notifications. You can allow it in your phone settings.": "तुमचा फोन CropBid ला सूचना दाखवू देत नाही. फोनच्या सेटिंग्जमध्ये ते सुरू करता येते.",
   "Open settings": "सेटिंग्ज उघडा",
-  "These are the notifications your phone shows. Order and deal updates stay in Activity whatever you choose here, and emails about your account, such as a password reset, are separate.": "तुमचा फोन दाखवतो त्या या सूचना आहेत. इथे काहीही निवडले तरी ऑर्डर आणि सौद्यांचे अपडेट \"घडामोडी\" मध्ये राहतात. पासवर्ड बदलण्यासारखे खात्याचे ईमेल वेगळे येतात."
+  "These are the notifications your phone shows. Order and deal updates stay in Activity whatever you choose here, and emails about your account, such as a password reset, are separate.": "तुमचा फोन दाखवतो त्या या सूचना आहेत. इथे काहीही निवडले तरी ऑर्डर आणि सौद्यांचे अपडेट \"घडामोडी\" मध्ये राहतात. पासवर्ड बदलण्यासारखे खात्याचे ईमेल वेगळे येतात.",
+  "Turned off in your phone settings": "फोनच्या सेटिंग्जमध्ये बंद आहे",
+  "Your phone is set not to show this kind from CropBid. Turn it on there and it will work again.": "तुमचा फोन CropBid च्या या प्रकारच्या सूचना दाखवत नाही. तिथे ते सुरू करा, मग त्या पुन्हा दिसतील."
 }

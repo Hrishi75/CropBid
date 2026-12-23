@@ -20,10 +20,12 @@ vi.mock('./securityAlert.service', () => ({
 }));
 
 import { prisma } from '../lib/prisma';
-import { changePassword } from './auth.service';
+import { changePassword, login, refresh } from './auth.service';
 import { resetUserPassword, updateUser } from './admin.service';
 import { createNotification } from './notification.service';
-import { checkReceipts, forgetPhone, isPushToken, registerPhone, sendPushes, setPushPreferences } from './push.service';
+import * as push from './push.service';
+import { checkReceipts, forgetPhone, isPushToken, sendPushes, setPushPreferences } from './push.service';
+import { hashRefreshToken } from '../utils/refreshToken';
 
 const A = 'push-a';
 const B = 'push-b';
@@ -31,6 +33,10 @@ const ADMIN = 'push-admin';
 const ALL = [A, B, ADMIN];
 const PHONE = 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]';
 const OTHER = 'ExponentPushToken[bbbbbbbbbbbbbbbbbbbbbb]';
+
+const sessionOf = (id: string) => `session-${id}`;
+/** From a phone holding the account's current session, unless told otherwise. */
+const registerPhone = (id: string, token: string, session = sessionOf(id)) => push.registerPhone(id, token, session);
 
 const fetchMock = vi.fn();
 const row = (id: string) => prisma.user.findUniqueOrThrow({ where: { id } });
@@ -50,7 +56,8 @@ beforeEach(async () => {
   for (const [i, id] of ALL.entries()) {
     await prisma.user.create({
       data: {
-        id, name: id, email: `${id}@test.local`, phone: `980000060${i}`, password, refreshToken: `session-${id}`,
+        id, name: id, email: `${id}@test.local`, phone: `980000060${i}`, password,
+        refreshToken: hashRefreshToken(sessionOf(id)),
         role: id === ADMIN ? 'ADMIN' : 'CONSUMER',
       },
     });
@@ -97,6 +104,13 @@ describe('whose phone it is', () => {
     expect(await tokenOf(B)).toBeNull();
   });
 
+  it('stays with the next person when a refused claim comes from the last one', async () => {
+    await registerPhone(B, PHONE);
+    await prisma.user.update({ where: { id: A }, data: { refreshToken: null } }); // A signed out
+    await expect(registerPhone(A, PHONE)).rejects.toMatchObject({ statusCode: 401 });
+    expect(await tokenOf(B)).toBe(PHONE);
+  });
+
   it('ends up on exactly one account when two claim it at once', async () => {
     for (let round = 0; round < 10; round++) {
       await prisma.user.updateMany({ where: { id: { in: [A, B] } }, data: { pushToken: null } });
@@ -125,6 +139,34 @@ describe('ending a session takes the phone with it', () => {
   it('on a password change', async () => {
     await changePassword(A, 'password123', 'another-password');
     expect(await tokenOf(A)).toBeNull();
+  });
+});
+
+describe('signing in somewhere else', () => {
+  const signIn = () => login({ identifier: `${A}@test.local`, password: 'password123' });
+
+  it('to the app takes the account off its old phone, even if the new one says not now', async () => {
+    await registerPhone(A, PHONE);
+    const { refreshToken } = await signIn();
+    await refresh(refreshToken, { appSession: true, signIn: true });
+    expect(await tokenOf(A)).toBeNull();
+  });
+
+  it('and the old phone cannot put itself back with an access token that still works', async () => {
+    const { refreshToken } = await signIn();
+    const session = await refresh(refreshToken, { appSession: true, signIn: true });
+    await expect(registerPhone(A, PHONE)).rejects.toMatchObject({ statusCode: 401 });
+    expect(await tokenOf(A)).toBeNull();
+    await registerPhone(A, OTHER, session.refreshToken);
+    expect(await tokenOf(A)).toBe(OTHER);
+  });
+
+  it('to the website leaves the phone alone, and so does an ordinary refresh', async () => {
+    await registerPhone(A, PHONE);
+    const { refreshToken } = await signIn();
+    expect(await tokenOf(A)).toBe(PHONE);
+    await refresh(refreshToken, { appSession: true });
+    expect(await tokenOf(A)).toBe(PHONE);
   });
 });
 

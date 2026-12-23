@@ -4,7 +4,8 @@
 // SHOWS WHAT IS REALLY HAPPENING. A switch is on only when the account wants
 // it AND this phone may show it (lib/phoneAlerts), so one turned off in
 // Android's own settings reads as off here too, and is read again when they
-// come back from there.
+// come back from there. Android can block the whole app or just one kind, and
+// neither can be undone from here, so turning one on leads to the right page.
 //
 // Two switches, because two kinds are sent. There was a third, for price
 // alerts, which nothing has ever sent.
@@ -18,14 +19,15 @@ import { Mono } from '../../components/buyerKit';
 import { errorMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { Alert } from '../../lib/alert';
-import { chooseAlerts, currentAlerts, type AlertChoice } from '../../lib/phoneAlerts';
+import { chooseAlerts, currentAlerts, type AlertChoice, type AlertState } from '../../lib/phoneAlerts';
+import { openKindSettings } from '../../lib/push';
 import { colors, design, font, radius, spacing } from '../../theme';
 
 export default function NotificationPrefsScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const { user, refreshUser } = useAuth();
-  const [alerts, setAlerts] = useState<AlertChoice | null>(null);
+  const [alerts, setAlerts] = useState<AlertState | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -43,12 +45,28 @@ export default function NotificationPrefsScreen() {
   // if it could not be saved.
   async function set(key: keyof AlertChoice, value: boolean) {
     if (!user || !alerts || saving) return;
+    if (value && alerts.muted[key]) {
+      Alert.alert(
+        t('Turned off in your phone settings'),
+        t('Your phone is set not to show this kind from CropBid. Turn it on there and it will work again.'),
+        [
+          { text: t('Not now'), style: 'cancel' },
+          { text: t('Open settings'), onPress: () => { void openKindSettings(key); } },
+        ],
+      );
+      return;
+    }
     const before = alerts;
-    const next = { ...alerts, [key]: value };
-    setAlerts(next);
+    const other = key === 'updates' ? 'offers' : 'updates';
+    setAlerts({ ...alerts, [key]: value });
     setSaving(true);
     try {
-      const result = await chooseAlerts(user.id, next);
+      const result = await chooseAlerts(user.id, {
+        [key]: value,
+        // Saved as shown, except a kind Android is hiding: that reads as off
+        // here without the person having said so.
+        ...(alerts.muted[other] ? {} : { [other]: alerts[other] }),
+      });
       if (result === 'blocked') {
         setAlerts(before);
         Alert.alert(
@@ -59,7 +77,7 @@ export default function NotificationPrefsScreen() {
             { text: t('Open settings'), onPress: () => { void Linking.openSettings(); } },
           ],
         );
-      } else {
+      } else if (result !== 'left') {
         await refreshUser().catch(() => {});
       }
     } catch (e) {

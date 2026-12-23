@@ -9,19 +9,29 @@
 // "NOT NOW" MEANS NOT NOW. Android 12 and older never ask, so notifications are
 // allowed there from the start; nothing is sent to an account that has not said
 // yes here, whatever Android would let us do.
+//
+// WORK STARTED FOR ONE PERSON STOPS WHEN THEY LEAVE. Asking Android, Google or
+// the server can take seconds, and the phone can change hands meanwhile. So
+// every step checks that the person it is for is still the one signed in, and
+// the server checks again (notification.controller).
 // =============================================================================
 
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { forgetPhone, registerPhone, setNotificationPreferences } from '../api/endpoints';
 import type { User } from '../api/types';
-import { askPushPermission, getPushToken, pushPermission } from './push';
+import { askPushPermission, getPushToken, mutedKinds, pushPermission, type PushKind } from './push';
 
 export interface AlertChoice {
   /** Order and deal alerts. */
   updates: boolean;
   /** Offers and news from CropBid. */
   offers: boolean;
+}
+
+/** What the switches show, and which of them only Android's settings can turn on. */
+export interface AlertState extends AlertChoice {
+  muted: Record<PushKind, boolean>;
 }
 
 interface Remembered {
@@ -50,6 +60,9 @@ async function write(r: Remembered): Promise<void> {
   else await SecureStore.setItemAsync(KEY, value);
 }
 
+// Who is signed in right now, set the moment it changes and not in turn.
+let current: string | null = null;
+
 // ONE AT A TIME. Signing out of A and into B stops one and starts the other,
 // and both read and write the same record.
 let queue: Promise<unknown> = Promise.resolve();
@@ -72,18 +85,26 @@ export function answerNotNow(userId: string): Promise<void> {
 }
 
 /** What this phone is really getting for this account, for the switches. */
-export async function currentAlerts(user: User): Promise<AlertChoice> {
-  const on = (await read()).answers[user.id] === 'yes' && (await pushPermission()) === 'granted';
-  return { updates: on && user.pushUpdates !== false, offers: on && user.pushOffers === true };
+export async function currentAlerts(user: User): Promise<AlertState> {
+  const allowed = (await pushPermission()) === 'granted';
+  const on = allowed && (await read()).answers[user.id] === 'yes';
+  // With the whole app blocked the kinds say nothing: that comes first.
+  const muted = allowed ? await mutedKinds() : { updates: false, offers: false };
+  return {
+    updates: on && !muted.updates && user.pushUpdates !== false,
+    offers: on && !muted.offers && user.pushOffers === true,
+    muted,
+  };
 }
 
 async function register(userId: string): Promise<boolean> {
   const token = await getPushToken();
-  if (!token) return false;
+  if (!token || current !== userId) return false;
   // Remembered BEFORE the server is told. If its answer is lost, signing out
   // still knows there is something to stop.
   await write({ ...(await read()), phone: { userId, token } });
-  await registerPhone(token);
+  if (current !== userId) return false;
+  await registerPhone(userId, token);
   return true;
 }
 
@@ -91,12 +112,19 @@ async function register(userId: string): Promise<boolean> {
  * Save what they want and start sending here. 'blocked': Android has been told
  * no and will not ask again, so only its settings can change it. 'later': saved,
  * but the phone could not be reached for an address; the next launch retries.
+ * 'left': they signed out while Android was asking, so nothing was saved. A
+ * kind left out of `choice` is not changed.
  */
-export function chooseAlerts(userId: string, choice: AlertChoice): Promise<'on' | 'off' | 'blocked' | 'later'> {
+export function chooseAlerts(
+  userId: string,
+  choice: Partial<AlertChoice>,
+): Promise<'on' | 'off' | 'blocked' | 'later' | 'left'> {
   return inTurn(async () => {
-    if ((choice.updates || choice.offers) && !(await askPushPermission())) return 'blocked';
+    const allowed = !(choice.updates || choice.offers) || (await askPushPermission());
+    if (current !== userId) return 'left';
+    if (!allowed) return 'blocked';
     // The choice first, so nothing they did not ask for is sent in between.
-    await setNotificationPreferences(choice);
+    await setNotificationPreferences(userId, choice);
     const r = await read();
     await write({ ...r, answers: { ...r.answers, [userId]: 'yes' } });
     if (!choice.updates && !choice.offers) return 'off';
@@ -110,7 +138,10 @@ export function chooseAlerts(userId: string, choice: AlertChoice): Promise<'on' 
  * app is opened, which is also how a sign-out made with no signal catches up.
  */
 export function syncPhone(userId: string | null): Promise<void> {
+  current = userId;
   return inTurn(async () => {
+    // Somebody else has signed in or out since, and their turn is coming.
+    if (current !== userId) return;
     const r = await read();
     if (r.phone && r.phone.userId !== userId) {
       await forgetPhone(r.phone.userId, r.phone.token);

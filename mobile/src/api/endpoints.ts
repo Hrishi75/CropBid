@@ -1,5 +1,5 @@
 // Typed wrappers around the API endpoints the app uses.
-import api, { setAccessToken, setRefreshToken } from './client';
+import api, { setAccessToken, setRefreshToken, WITH_SESSION } from './client';
 import type {
   FreightPayer,
   ExportOptions, ProposeContractInput, SupplyContract,
@@ -818,18 +818,26 @@ export async function markAllNotificationsRead(): Promise<void> {
   await api.patch('/notifications/read-all');
 }
 
+// These three name the account they are for, because they can be sent late and
+// two people share a phone: the server refuses one that leaves with somebody
+// else's credentials. They also give up, because the next one waits its turn.
+const PHONE_TIMEOUT = { timeout: 15_000 };
+
 /** Send this account's alerts to this phone. */
-export async function registerPhone(token: string): Promise<void> {
-  await api.put('/notifications/phone', { token });
+export async function registerPhone(userId: string, token: string): Promise<void> {
+  await api.put('/notifications/phone', { userId, token }, { ...PHONE_TIMEOUT, ...WITH_SESSION });
 }
 
 /** Stop them. Works signed out, which is when it is usually needed. */
 export async function forgetPhone(userId: string, token: string): Promise<void> {
-  await api.post('/notifications/phone/forget', { userId, token });
+  await api.post('/notifications/phone/forget', { userId, token }, PHONE_TIMEOUT);
 }
 
-export async function setNotificationPreferences(prefs: { updates: boolean; offers: boolean }): Promise<void> {
-  await api.patch('/notifications/preferences', prefs);
+export async function setNotificationPreferences(
+  userId: string,
+  prefs: { updates?: boolean; offers?: boolean },
+): Promise<void> {
+  await api.patch('/notifications/preferences', { userId, ...prefs }, PHONE_TIMEOUT);
 }
 
 // --- Live auctions (read via REST; bidding stays on the web client's socket) ---

@@ -8,6 +8,9 @@
 /** What Android says about showing notifications. 'ask': it has not been asked. */
 export type PushPermission = 'granted' | 'denied' | 'ask';
 
+/** The two kinds, switched apart here and in Android's own settings. */
+export type PushKind = 'updates' | 'offers';
+
 /** Whether this build can receive phone notifications. */
 export const pushAvailable: boolean = false;
 
@@ -19,6 +22,14 @@ export async function pushPermission(): Promise<PushPermission> {
 export async function askPushPermission(): Promise<boolean> {
   return false;
 }
+
+/** The kinds switched off in Android's settings while the app itself is allowed. */
+export async function mutedKinds(): Promise<Record<PushKind, boolean>> {
+  return { updates: false, offers: false };
+}
+
+/** Android's settings page for one kind: only the person can undo that. */
+export async function openKindSettings(_kind: PushKind): Promise<void> {}
 
 /** This phone's push address, or null when it cannot be had just now. */
 export async function getPushToken(): Promise<string | null> {

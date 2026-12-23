@@ -86,10 +86,19 @@ async function writeRefreshToken(token: string | null): Promise<void> {
 
 const api = axios.create({ baseURL: API_URL });
 
+// For a request that must prove which session it comes from, not only which
+// account (registerPhone).
+export const WITH_SESSION = { _session: true } as object;
+
 // --- Request interceptor: identify as mobile + attach access token ---
-api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   config.headers['X-Client'] = 'mobile';
   (config as InternalAxiosRequestConfig & { _epoch?: number })._epoch ??= sessionEpoch;
+  // Read here and not by the caller, so a retry after a rotation carries the
+  // new token. The epoch is stamped first, because this waits.
+  if ((config as InternalAxiosRequestConfig & { _session?: boolean })._session) {
+    config.headers['X-Refresh-Token'] = (await getRefreshToken()) ?? '';
+  }
   if (accessToken) config.headers['Authorization'] = `Bearer ${accessToken}`;
   if (actAs) config.headers['X-Act-As'] = actAs;
   return config;

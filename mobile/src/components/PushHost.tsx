@@ -8,7 +8,7 @@
 // Does nothing in a build that cannot receive them (lib/push).
 // =============================================================================
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { onPushTap, pushAvailable } from '../lib/push';
@@ -56,12 +56,26 @@ export function PushHost({ inApp, onOpenActivity }: {
   // may be what started the app. Dropped if it was for another account: a
   // notification can still be sitting in the tray after they have signed out.
   useEffect(() => onPushTap(setTapped), []);
+  const refreshing = useRef(false);
   useEffect(() => {
     if (!tapped || !userId || !inApp) return;
+    if (tapped.userId !== userId) {
+      setTapped(null);
+      return;
+    }
+    // A decision on an application changes which app they get, and new screens
+    // replace the old ones with anything open on them. So the account is read
+    // first, and the tap waits, `inApp` going false and true again on the way.
+    if (tapped.type === 'PARTNER_APPLICATION') {
+      if (refreshing.current) return;
+      refreshing.current = true;
+      void refreshUser().catch(() => {}).finally(() => {
+        refreshing.current = false;
+        setTapped((t) => t && { ...t, type: null });
+      });
+      return;
+    }
     setTapped(null);
-    if (tapped.userId !== userId) return;
-    // A decision on an application changes which app they get.
-    if (tapped.type === 'PARTNER_APPLICATION') refreshUser().catch(() => {});
     onOpenActivity();
   }, [tapped, userId, inApp, refreshUser, onOpenActivity]);
 
@@ -75,7 +89,9 @@ export function PushHost({ inApp, onOpenActivity }: {
       onAllow={async (offers) => {
         try {
           const result = await chooseAlerts(user.id, { updates: true, offers });
-          setAsking(null);
+          // Only their own card: somebody else's may be up by now.
+          setAsking((a) => (a === user.id ? null : a));
+          if (result === 'left') return;
           // They said no to Android's popup. That is an answer too.
           if (result === 'blocked') await answerNotNow(user.id);
           else await refreshUser().catch(() => {});

@@ -208,7 +208,7 @@ async function startSession<T extends { accessToken: string; refreshToken: strin
     res.cookie('refreshToken', session.refreshToken, REFRESH_COOKIE_OPTIONS);
     return { accessToken: session.accessToken };
   }
-  const app = await authService.refresh(session.refreshToken, { appSession: true });
+  const app = await authService.refresh(session.refreshToken, { appSession: true, signIn: true });
   return { accessToken: app.accessToken, refreshToken: app.refreshToken };
 }
 

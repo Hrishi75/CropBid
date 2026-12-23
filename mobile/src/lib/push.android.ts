@@ -9,10 +9,11 @@
 // =============================================================================
 
 import Constants from 'expo-constants';
+import { Linking } from 'react-native';
 import i18n from '../i18n';
-import type { PushPermission } from './push';
+import type { PushKind, PushPermission } from './push';
 
-export type { PushPermission } from './push';
+export type { PushKind, PushPermission } from './push';
 
 type NotificationsModule = typeof import('expo-notifications');
 
@@ -42,7 +43,8 @@ export const pushAvailable: boolean = n !== null;
 // The two kinds, which the person can also switch apart in Android's own
 // settings. The ids are the server's PushChannel: a push naming a channel the
 // phone does not have is not shown at all. Must exist BEFORE Android is asked
-// for permission, or Android 13 and later never shows its popup.
+// for permission, or Android 13 and later never shows its popup. Making one
+// again only renames it: a kind the person switched off stays off.
 async function ensureChannels(): Promise<void> {
   if (!n) return;
   const { HIGH, DEFAULT } = n.AndroidImportance;
@@ -62,16 +64,49 @@ export async function askPushPermission(): Promise<boolean> {
   return (await n.requestPermissionsAsync()).granted;
 }
 
+export async function mutedKinds(): Promise<Record<PushKind, boolean>> {
+  if (!n) return { updates: false, offers: false };
+  // No channel yet, or an Android too old to have them: nothing is muted.
+  const muted = async (kind: PushKind) =>
+    (await n.getNotificationChannelAsync(kind).catch(() => null))?.importance === n.AndroidImportance.NONE;
+  const [updates, offers] = await Promise.all([muted('updates'), muted('offers')]);
+  return { updates, offers };
+}
+
+export async function openKindSettings(kind: PushKind): Promise<void> {
+  try {
+    await Linking.sendIntent('android.settings.CHANNEL_NOTIFICATION_SETTINGS', [
+      { key: 'android.provider.extra.APP_PACKAGE', value: Constants.expoConfig?.android?.package ?? '' },
+      { key: 'android.provider.extra.CHANNEL_ID', value: kind },
+    ]);
+  } catch {
+    // Not every maker's phone has that page. The app's own page leads to it.
+    await Linking.openSettings();
+  }
+}
+
+// Long enough for a slow connection, short enough that a phone that never
+// answers does not hold up the next account's turn (lib/phoneAlerts).
+const TOKEN_TIMEOUT_MS = 20_000;
+
 export async function getPushToken(): Promise<string | null> {
   if (!n) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await ensureChannels();
     // Expo is told about a changed address by the library itself after this.
-    return (await n.getExpoPushTokenAsync()).data;
+    return await Promise.race([
+      n.getExpoPushTokenAsync().then((t) => t.data),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timed out')), TOKEN_TIMEOUT_MS);
+      }),
+    ]);
   } catch (e) {
     // No signal, or no Google Play services. The next launch tries again.
     console.warn('[push] no address', e instanceof Error ? e.message : e);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

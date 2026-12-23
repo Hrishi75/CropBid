@@ -11,7 +11,7 @@
 //
 // ONE PHONE PER ACCOUNT, because an account has one session. The address sits
 // on User.pushToken and is cleared by every write that ends the session for
-// safety, in the same statement.
+// safety, in the same statement, and by the app signing in anywhere else.
 //
 // NEVER THROWS AT A CALLER and is never awaited by one. The bell row is the
 // record; a push that fails is a phone that did not buzz, not a lost alert.
@@ -24,6 +24,7 @@ import { Prisma } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
 import { ApiError } from '../utils/ApiError';
+import { hashRefreshToken } from '../utils/refreshToken';
 
 const SEND_URL = 'https://exp.host/--/api/v2/push/send';
 const RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts';
@@ -71,26 +72,30 @@ const clip = (s: string, max: number) => {
  * This account is signed in on this phone. Takes the phone from whoever was
  * signed in on it before: two people share a phone, and the second must not
  * go on receiving the first one's deals.
+ *
+ * `session` is the refresh token the phone holds, and it must be the account's
+ * current one. An access token is not enough: it outlives its session by five
+ * minutes, in which an old phone could put itself back after the account had
+ * moved to a new one, or after a support reset or a suspension.
  */
-export async function registerPhone(userId: string, token: string): Promise<void> {
+export async function registerPhone(userId: string, token: string, session: string): Promise<void> {
   if (!isPushToken(token)) throw new ApiError(400, 'That is not a push token');
 
   for (let attempt = 0; ; attempt++) {
     try {
-      const claimed = await prisma.$transaction(async (tx) => {
+      await prisma.$transaction(async (tx) => {
         await tx.user.updateMany({
           where: { pushToken: token, id: { not: userId } },
           data: { pushToken: null },
         });
-        // Only while the account still has a session. An access token outlives
-        // a support reset or a suspension by five minutes, and without this it
-        // could put a phone back on an account it was just thrown out of.
-        return tx.user.updateMany({
-          where: { id: userId, suspended: false, refreshToken: { not: null } },
+        const claimed = await tx.user.updateMany({
+          where: { id: userId, suspended: false, refreshToken: hashRefreshToken(session) },
           data: { pushToken: token },
         });
+        // Thrown in here so the clearing above is undone too. A refused claim
+        // must not silence whoever has the phone now.
+        if (claimed.count === 0) throw new ApiError(401, 'Sign in again to turn on notifications');
       });
-      if (claimed.count === 0) throw new ApiError(401, 'Sign in again to turn on notifications');
       return;
     } catch (err) {
       // Two accounts claiming one phone at the same instant. The loser goes
