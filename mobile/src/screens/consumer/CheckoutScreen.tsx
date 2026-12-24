@@ -68,7 +68,6 @@ import {
   createRetailPayment,
   fetchAddresses,
   placeRetailOrder,
-  retailCities,
   verifyRetailPayment,
   type RetailPaymentOrder,
 } from '../../api/endpoints';
@@ -76,8 +75,7 @@ import RazorpayCheckout from '../../components/RazorpayCheckout';
 import { errorMessage, mediaUrl } from '../../api/client';
 import { cropImageFor } from '../../utils/cropImages';
 import { amountLabel, cropNames, soldBy } from '../../lib/fresh';
-import { checkPin, joinPin, pinDigits, splitPin } from '../../lib/deliveryArea';
-import type { RetailCity } from '../../api/types';
+import { joinPin, pinDigits, splitPin, usePinCheck } from '../../lib/deliveryArea';
 import { deliveryMorning, formatDeliveryDay } from '../../lib/freshWindow';
 import { exactMoney } from '../../lib/format';
 import { colors, design, font } from '../../theme';
@@ -99,9 +97,7 @@ export default function CheckoutScreen() {
   const placedFresh = useRef(false);
   const [address, setAddress] = useState('');
   const [pin, setPin] = useState('');
-  // Where we deliver, to check the PIN against while it is typed. Without it
-  // the server still checks.
-  const [places, setPlaces] = useState<RetailCity[]>([]);
+  const { check: pinCheck, recheck: recheckPin } = usePinCheck(pin, city);
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [touched, setTouched] = useState(false);
 
@@ -122,12 +118,6 @@ export default function CheckoutScreen() {
     return () => { on = false; };
   }, [city]);
 
-  useEffect(() => {
-    let on = true;
-    retailCities().then((rows) => { if (on) setPlaces(rows); }).catch(() => {});
-    return () => { on = false; };
-  }, []);
-
   // An empty basket has nothing to check out, and the cart screen is where the
   // shopper can see that and act on it.
   useEffect(() => {
@@ -135,7 +125,6 @@ export default function CheckoutScreen() {
   }, [items.length, placing, nav]);
 
   const addressValid = address.trim().length >= 6 && address.trim().toLowerCase() !== city.toLowerCase();
-  const pinCheck = checkPin(pin, city, places);
 
   // Somebody used to typing it on the end of the address has given it already.
   function leaveAddress() {
@@ -156,9 +145,10 @@ export default function CheckoutScreen() {
   async function placeOrder() {
     setTouched(true);
     const shops = bill.shops.filter((shop) => shop.orderable.length > 0);
-    if (!addressValid || pinCheck.kind !== 'ok' || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
+    if (!addressValid || pinCheck.kind === 'incomplete' || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
 
     setPlacing(true);
+    if ((await recheckPin()).kind !== 'ok') { setPlacing(false); return; }
 
     const placedLots: string[] = [];
     const placedOrderIds: string[] = [];

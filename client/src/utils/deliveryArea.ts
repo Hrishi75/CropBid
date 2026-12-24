@@ -18,6 +18,9 @@
 // shopper is told while typing rather than after pressing Place order.
 // =============================================================================
 
+import { useEffect, useState } from 'react';
+import api from '../lib/axios';
+
 /**
  * A city we deliver to homes in: GET /browse/cities. The rest is optional,
  * because the site can go live a few minutes before the API that sends it.
@@ -119,4 +122,33 @@ export function checkPin(pin: string, city: string, places: RetailCity[]): PinCh
   if (!mine?.pins || covers(mine, pin)) return { kind: 'ok' };
   const other = places.find((p) => covers(p, pin));
   return other ? { kind: 'elsewhere', city: other.city } : { kind: 'outside' };
+}
+
+const served = (): Promise<RetailCity[]> => api.get<RetailCity[]>('/browse/cities').then(({ data }) => data ?? []);
+
+/**
+ * checkPin against the list as it is NOW. A screen can stay open for hours and an
+ * admin may add a PIN code meanwhile, so a code this list would refuse is looked
+ * up again as it is typed, and `recheck` does the same when the button is
+ * pressed. With no answer, the server decides.
+ */
+export function usePinCheck(pin: string, city: string) {
+  const [places, setPlaces] = useState<RetailCity[]>([]);
+  const check = checkPin(pin, city, places);
+  const refused = check.kind === 'outside' || check.kind === 'elsewhere' ? pin : '';
+
+  useEffect(() => {
+    let on = true;
+    served().then((rows) => { if (on) setPlaces(rows); }).catch(() => {});
+    return () => { on = false; };
+  }, [refused]);
+
+  const recheck = async (code = pin): Promise<PinCheck> => {
+    const now = checkPin(code, city, places);
+    if (now.kind === 'ok' || now.kind === 'incomplete') return now;
+    const rows = await served().catch((): RetailCity[] => []);
+    if (rows.length > 0) setPlaces(rows);
+    return checkPin(code, city, rows);
+  };
+  return { check, recheck };
 }

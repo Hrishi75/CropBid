@@ -168,7 +168,7 @@ export async function getFreshItems(city?: string) {
     items: FRESH_ITEMS.map((item) => {
       const l = byKey.get(item.key);
       const dailyKg = l?.freshDailyKg ?? DEFAULT_DAILY_KG;
-      const left = l ? Math.max(0, l.remainingQuantity) : dailyKg;
+      const left = l ? l.remainingQuantity : dailyKg;
       return {
         key: item.key,
         name: item.name,
@@ -267,8 +267,13 @@ export async function saveFreshItems(changes: FreshItemChange[], city?: string) 
       if (!listing && c.pricePerKg == null) continue;
 
       // What was already ordered today still counts against a changed limit.
+      // `left` goes BELOW ZERO when the limit is cut under it (8 kg ordered, a
+      // limit of 5, so -3), because limit less left is the only record of what
+      // was ordered. Kept at zero, raising the limit again sold those 3 kg a
+      // second time, and a cancelled order gave back more than the limit.
+      // Shoppers are told 0 (withFresh).
       const ordered = listing ? Math.max(0, (listing.freshDailyKg ?? 0) - listing.remainingQuantity) : 0;
-      const left = Math.max(0, round(c.dailyKg - ordered, 3));
+      const left = round(c.dailyKg - ordered, 3);
       const stock = {
         quantity: c.dailyKg,
         freshDailyKg: c.dailyKg,

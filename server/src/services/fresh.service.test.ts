@@ -142,8 +142,32 @@ describe('pricing', () => {
     expect(await item('tomato')).toMatchObject({ remainingQuantity: 12, freshDailyKg: 20, retailPricePerUnit: 30, status: 'ACTIVE' });
     // Cut below what is already sold: nothing left, and off the shelf.
     await saveFreshItems([price('tomato', 30, { dailyKg: 5 })]);
-    expect(await item('tomato')).toMatchObject({ remainingQuantity: 0, status: 'SOLD' });
+    expect(await item('tomato')).toMatchObject({ status: 'SOLD' });
     expect((await getFreshShelf('Nagpur')).sections).toEqual([]);
+    // A basket re-reading it is told none are left, never less than none.
+    expect((await getListingById((await item('tomato')).id)).remainingQuantity).toBe(0);
+  });
+
+  it('still knows what was ordered after the limit went below it', async () => {
+    await saveFreshItems([price('tomato', 28)]);
+    const five = await order([['tomato', 5]]);
+    const three = await order([['tomato', 3]]);
+    const today = async () => (await getFreshItems()).items.find((i) => i.key === 'tomato')!.orderedTodayKg;
+
+    await saveFreshItems([price('tomato', 28, { dailyKg: 5 })]);
+    expect(await today()).toBe(8);
+    // Raised again: 8 of the 10 are gone, so 2 are left and not 5.
+    await saveFreshItems([price('tomato', 28, { dailyKg: 10 })]);
+    expect(await item('tomato')).toMatchObject({ remainingQuantity: 2, status: 'ACTIVE' });
+
+    // Cut again, then cancelled: only what brings it back under the limit is
+    // for sale.
+    await saveFreshItems([price('tomato', 28, { dailyKg: 5 })]);
+    await cancelRetailOrder(three.id, { userId: SHOPPER, role: 'CONSUMER' });
+    expect(await item('tomato')).toMatchObject({ remainingQuantity: 0, status: 'SOLD' });
+    await cancelRetailOrder(five.id, { userId: SHOPPER, role: 'CONSUMER' });
+    expect(await item('tomato')).toMatchObject({ remainingQuantity: 5, status: 'ACTIVE' });
+    expect(await today()).toBe(0);
   });
 
   it('makes one listing when two admins price the same new item at once', async () => {

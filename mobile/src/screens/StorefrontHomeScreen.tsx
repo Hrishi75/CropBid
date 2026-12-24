@@ -66,6 +66,7 @@ import { CartBar } from '../components/CartBar';
 import type { Listing, RetailCity, RetailShop } from '../api/types';
 import { exactMoney, money, unitLabel } from '../lib/format';
 import { cropNames } from '../lib/fresh';
+import { cutoffAfter, msUntilCutoff } from '../lib/freshWindow';
 import { useRatesTitleKey } from '../lib/ratesDate';
 import { CATEGORY_TILES, CHIPS, RAILS, TICKER, railFor, type PackVariant, type RailId } from '../lib/catalog';
 
@@ -434,15 +435,23 @@ export default function StorefrontHomeScreen() {
     load();
   }, [load]);
 
-  // Today's list is not yesterday's: a phone keeps the app in memory for days.
+  // Today's list is not yesterday's: a phone keeps the app in memory for days,
+  // and what was all ordered today is open again at midnight. So it is fetched
+  // again just after midnight if the app is open, and on coming back to it.
   useEffect(() => {
+    const refresh = () => { void load(); void loadShops(); };
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || Date.now() - loadedAt.current < STALE_MS) return;
-      void load();
-      void loadShops();
+      const now = Date.now();
+      const anotherDay = now >= cutoffAfter(new Date(loadedAt.current)).getTime();
+      if (state === 'active' && (anotherDay || now - loadedAt.current >= STALE_MS)) refresh();
     });
-    return () => sub.remove();
-  }, [load, loadShops]);
+    let midnight: ReturnType<typeof setTimeout>;
+    const waitForMidnight = () => {
+      midnight = setTimeout(() => { refresh(); waitForMidnight(); }, msUntilCutoff(new Date()) + 5_000);
+    };
+    if (shopping) waitForMidnight();
+    return () => { sub.remove(); clearTimeout(midnight); };
+  }, [load, loadShops, shopping]);
 
   const chooseCity = useCallback(async (next: string) => {
     setChangingCity(false);

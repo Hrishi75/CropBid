@@ -60,7 +60,7 @@ import { LANES } from '../../utils/delivery';
 import { cropImageFor } from '../../utils/cropImages';
 import { cropNames, soldBy } from '../../utils/fresh';
 import { deliveryMorning, formatDeliveryDay } from '../../utils/freshWindow';
-import { checkPin, joinPin, pinDigits, splitPin, type RetailCity } from '../../utils/deliveryArea';
+import { joinPin, pinDigits, splitPin, usePinCheck } from '../../utils/deliveryArea';
 import { BillDetails } from './BillDetails';
 import { useCartLines } from './cartLines';
 import { payRetailOrders } from './payRetailOrders';
@@ -81,9 +81,7 @@ export function Checkout() {
   const [placing, setPlacing] = useState(false);
   const [address, setAddress] = useState('');
   const [pin, setPin] = useState('');
-  // Where we deliver, to check the PIN against while it is typed. Without it
-  // the server still checks.
-  const [places, setPlaces] = useState<RetailCity[]>([]);
+  const { check: pinCheck, recheck: recheckPin } = usePinCheck(pin, city);
   const [phone, setPhone] = useState(user?.phone || '');
   const [touched, setTouched] = useState(false);
 
@@ -111,14 +109,7 @@ export function Checkout() {
     return () => { on = false; };
   }, [city]);
 
-  useEffect(() => {
-    let on = true;
-    api.get('/browse/cities').then(({ data }) => { if (on) setPlaces(data ?? []); }).catch(() => {});
-    return () => { on = false; };
-  }, []);
-
   const addressValid = address.trim().length >= 6 && address.trim().toLowerCase() !== city.toLowerCase();
-  const pinCheck = checkPin(pin, city, places);
 
   // Somebody used to typing it on the end of the address has given it already.
   function leaveAddress() {
@@ -139,9 +130,10 @@ export function Checkout() {
   async function handlePlaceOrder() {
     setTouched(true);
     const shops = bill.shops.filter((shop) => shop.orderable.length > 0);
-    if (!addressValid || pinCheck.kind !== 'ok' || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
+    if (!addressValid || pinCheck.kind === 'incomplete' || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
 
     setPlacing(true);
+    if ((await recheckPin()).kind !== 'ok') { setPlacing(false); return; }
 
     const placedLots: string[] = [];
     const placedOrders: RetailOrder[] = [];

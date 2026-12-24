@@ -46,13 +46,12 @@ import {
   createAddress,
   deleteAddress,
   fetchAddresses,
-  retailCities,
   setDefaultAddress,
   updateAddress,
 } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { Address, RetailCity } from '../../api/types';
-import { checkPin, joinPin, pinDigits, splitPin } from '../../lib/deliveryArea';
+import type { Address } from '../../api/types';
+import { joinPin, pinDigits, splitPin, usePinCheck } from '../../lib/deliveryArea';
 import { useAuth } from '../../context/AuthContext';
 import { colors, design, font, radius, spacing } from '../../theme';
 
@@ -229,7 +228,8 @@ function AddressEditor({
   const [label, setLabel] = useState('');
   const [line, setLine] = useState('');
   const [pin, setPin] = useState('');
-  const [places, setPlaces] = useState<RetailCity[]>([]);
+  // Without the list the server still checks, at checkout.
+  const { recheck: recheckPin } = usePinCheck(pin, city);
   const [landmark, setLandmark] = useState('');
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
@@ -249,34 +249,26 @@ function AddressEditor({
     setError(null);
   }, [open, address]);
 
-  // To check the PIN against. Without it the server still checks, at checkout.
-  useEffect(() => {
-    if (!open || places.length > 0) return;
-    let on = true;
-    retailCities().then((rows) => { if (on) setPlaces(rows); }).catch(() => {});
-    return () => { on = false; };
-  }, [open, places.length]);
-
   async function save() {
     if (saving) return;
     if (!label.trim()) { setError(t('Give this address a name, like Home or Office')); return; }
     // Typed on the end of the address instead of in its own box is fine too.
     const at = pin === '' ? splitPin(line) : { text: line, pin };
     if (!at.text.trim()) { setError(t('Enter the address')); return; }
-    const check = checkPin(at.pin, city, places);
-    if (check.kind === 'incomplete') { setError(t('Enter the 6-digit PIN code')); return; }
-    if (check.kind === 'elsewhere') {
-      setError(t('{{pin}} is in {{other}}, and your delivery city is {{city}}. Change your delivery city first.', { pin: at.pin, other: check.city, city }));
-      return;
-    }
-    if (check.kind === 'outside') {
-      setError(t("We don't deliver to {{pin}} yet. Your delivery city is {{city}}.", { pin: at.pin, city }));
-      return;
-    }
 
     setSaving(true);
     setError(null);
     try {
+      const check = await recheckPin(at.pin);
+      if (check.kind === 'incomplete') { setError(t('Enter the 6-digit PIN code')); return; }
+      if (check.kind === 'elsewhere') {
+        setError(t('{{pin}} is in {{other}}, and your delivery city is {{city}}. Change your delivery city first.', { pin: at.pin, other: check.city, city }));
+        return;
+      }
+      if (check.kind === 'outside') {
+        setError(t("We don't deliver to {{pin}} yet. Your delivery city is {{city}}.", { pin: at.pin, city }));
+        return;
+      }
       const input = {
         label: label.trim(),
         line: joinPin(at.text, at.pin),

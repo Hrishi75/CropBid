@@ -143,11 +143,16 @@ export interface FreshInfo {
   liquid: boolean;
 }
 
-/** Adds `fresh` to a listing that is one of CropBid's own items; null on any other. */
-export function withFresh<T extends { freshKey?: string | null }>(listing: T): T & { fresh: FreshInfo | null } {
+/**
+ * Adds `fresh` to a listing that is one of CropBid's own items; null on any
+ * other. An item whose limit was cut below what is already ordered is held
+ * below zero (fresh.service), which to a shopper is none left.
+ */
+export function withFresh<T extends { freshKey?: string | null; remainingQuantity?: number }>(listing: T): T & { fresh: FreshInfo | null } {
   const item = freshItem(listing.freshKey);
   return {
     ...listing,
+    ...(item && listing.remainingQuantity != null && { remainingQuantity: Math.max(0, listing.remainingQuantity) }),
     fresh: item
       ? { key: item.key, category: item.category, emoji: item.emoji, hi: item.hi, mr: item.mr, packsKg: item.packsKg, liquid: item.liquid }
       : null,

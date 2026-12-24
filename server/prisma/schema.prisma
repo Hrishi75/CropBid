@@ -580,7 +580,8 @@ model Listing {
   freshKey     String?
   // The most of it CropBid will take in one day. remainingQuantity is put
   // back to this at midnight in India, because each day's orders are a new
-  // buying run at the mandi.
+  // buying run at the mandi. Limit less remaining is what was ordered today, so
+  // remaining goes below zero when the limit is cut under that.
   freshDailyKg Float?
   // The day in India remainingQuantity is counting down for, "2026-12-24".
   freshDay     String?
