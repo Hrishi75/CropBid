@@ -138,10 +138,28 @@ export interface BuyerProfile {
   updatedAt: string;
 }
 
+/**
+ * What makes a listing one of CropBid's own Fresh items (utils/fresh). Sent by
+ * the server, so the website holds no copy of the list.
+ */
+export interface FreshInfo {
+  key: string;
+  category: 'veg' | 'fruits' | 'dairy';
+  emoji: string;
+  hi: string;
+  mr: string;
+  /** The sizes it is sold in. The first is also the step of the + and - buttons. */
+  packsKg: number[];
+  /** Milk: shown in litres, counted as one kilo a litre. */
+  liquid: boolean;
+}
+
 export interface Listing {
   id: string;
   farmerId: string;
   farmer?: FarmerProfile & { user?: User };
+  /** Set only on CropBid's own Fresh items. */
+  fresh?: FreshInfo | null;
   cropName: string;
   cropVariety: string | null;
   quantity: number;

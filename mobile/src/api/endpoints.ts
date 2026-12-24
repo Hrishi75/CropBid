@@ -19,6 +19,7 @@ import type {
   RequirementOffer,
   RetailOrder,
   RetailRules,
+  RetailCity,
   RetailShop,
   RetailShopDetail,
   SellerType,
@@ -324,15 +325,23 @@ export async function browse(params?: {
   minQuintals?: number;
   // Leave this account's own lots out of the page and the total.
   excludeSellerUserId?: string;
+  // Leave out CropBid's own Fresh items, which the shelf reads from freshShelf.
+  excludeFresh?: boolean;
   limit?: number;
 }): Promise<Paginated<Listing>> {
   const { data } = await api.get<Paginated<Listing>>('/browse', { params });
   return data;
 }
 
-// Cities that have at least one lot open for direct retail sale. Public.
-export async function retailCities(): Promise<Array<{ city: string; state: string }>> {
-  const { data } = await api.get<Array<{ city: string; state: string }>>('/browse/cities');
+/** CropBid's own Fresh items on sale in a city, in the order to show them. */
+export async function freshShelf(city: string): Promise<Listing[]> {
+  const { data } = await api.get<{ sections: { listings: Listing[] }[] }>('/browse/fresh', { params: { city } });
+  return data.sections.flatMap((s) => s.listings);
+}
+
+// The cities CropBid delivers to homes in. Public.
+export async function retailCities(): Promise<RetailCity[]> {
+  const { data } = await api.get<RetailCity[]>('/browse/cities');
   return data ?? [];
 }
 

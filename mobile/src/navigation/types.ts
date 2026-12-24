@@ -27,7 +27,7 @@ export type GuestStackParamList = {
   Policy: { kind: 'terms' | 'privacy' | 'faq' };
   // One local shop's whole shelf, pushed from a shop card on Home.
   Shop: { id: string; city: string };
-  CropSellers: { crop: string; preview?: Listing[]; retailIn?: string };
+  CropSellers: { crop: string; preview?: Listing[] };
   ListingDetail: { id: string; preview?: Listing };
   Rates: { tab?: 'rates' | 'forecast' } | undefined;
   Wallet: undefined;
@@ -76,7 +76,7 @@ export type RootStackParamList = {
   RestockList: undefined;
   CreateRequirement: { crop?: string } | undefined;
   Auction: { listingId?: string } | undefined;
-  CropSellers: { crop: string; preview?: Listing[]; retailIn?: string };
+  CropSellers: { crop: string; preview?: Listing[] };
   ListingDetail: { id: string; preview?: Listing };
   Rates: { tab?: 'rates' | 'forecast' } | undefined;
   Wallet: undefined;
@@ -115,7 +115,7 @@ export type FarmerStackParamList = {
   EditProfile: undefined;
   Contracts: undefined;
   Helper: undefined;
-  CropSellers: { crop: string; preview?: Listing[]; retailIn?: string };
+  CropSellers: { crop: string; preview?: Listing[] };
   ListingDetail: { id: string; preview?: Listing };
   Rates: { tab?: 'rates' | 'forecast' } | undefined;
   Wallet: undefined;
@@ -157,7 +157,7 @@ export type ConsumerStackParamList = {
   About: undefined;
   Policy: { kind: 'terms' | 'privacy' | 'faq' };
   Checkout: undefined;
-  CropSellers: { crop: string; preview?: Listing[]; retailIn?: string };
+  CropSellers: { crop: string; preview?: Listing[] };
   ListingDetail: { id: string; preview?: Listing };
   Rates: { tab?: 'rates' | 'forecast' } | undefined;
   Wallet: undefined;

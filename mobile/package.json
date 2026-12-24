@@ -16,6 +16,7 @@
     "expo-constants": "~56.0.27",
     "expo-font": "~56.0.5",
     "expo-image-picker": "~56.0.25",
+    "expo-location": "~56.0.26",
     "expo-notifications": "~56.0.26",
     "expo-secure-store": "~56.0.4",
     "expo-splash-screen": "~56.0.13",

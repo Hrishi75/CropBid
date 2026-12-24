@@ -46,10 +46,10 @@ export function pricePerKg(pricePerUnit: number, unit: Unit): number {
 
 /**
  * A weight the way a shopper says it: grams below a kilo, kilos above.
- * "500 g", not "0.5 kg"; "1.5 kg", not "1.50 kg".
+ * "500 g", not "0.5 kg"; "1.5 kg", not "1.50 kg". Milk is held as a kilo a
+ * litre and read as "500 ml", "1.5 L".
  */
-export function formatWeight(kg: number): string {
-  if (kg <= 0) return '0 g';
-  if (kg < 1) return `${Math.round(kg * 1000)} g`;
-  return `${Number(kg.toFixed(2))} kg`;
+export function formatWeight(kg: number, liquid = false): string {
+  if (kg < 1) return `${Math.max(0, Math.round(kg * 1000))} ${liquid ? 'ml' : 'g'}`;
+  return `${Number(kg.toFixed(2))} ${liquid ? 'L' : 'kg'}`;
 }

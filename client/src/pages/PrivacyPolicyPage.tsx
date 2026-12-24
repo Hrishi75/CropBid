@@ -28,7 +28,7 @@ import { CompanyDetails } from '../components/CompanyDetails';
 import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '23 December 2026';
+const UPDATED = '24 December 2026';
 const CONTACT = 'info@cropbid.in';
 
 function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
@@ -103,7 +103,8 @@ export function PrivacyPolicyPage() {
 
         <Section title="Who we are">
           <p>
-            CropBid is an agricultural marketplace that connects farmers directly with buyers.
+            CropBid is an agricultural marketplace that connects farmers directly with buyers,
+            and it also sells vegetables, fruit and dairy to households itself, as CropBid Fresh.
             This policy covers the CropBid website and the CropBid Android app.
           </p>
           <p>
@@ -208,6 +209,16 @@ export function PrivacyPolicyPage() {
             them on. We delete the address when you sign out on that phone.
           </p>
           <p>
+            <strong>Where you are, if you press &ldquo;Use my location&rdquo;.</strong> Your phone
+            or browser asks you first. In the Android app, your phone then looks up the PIN code
+            you are near, using Google&rsquo;s service on the phone, to see whether we deliver
+            there. On the website, your browser compares your location with the cities we serve.
+            Either way, the city you go on to shop in is all CropBid is told: your location and
+            that PIN code are not sent to us and we do not keep them. The app only ever asks for
+            your approximate location, and only while you are using it. You can say no and pick
+            the city from the list.
+          </p>
+          <p>
             <strong>Technical data.</strong> Standard server logs, and an internal audit log of
             significant account actions (for example account deletion) used for security and
             dispute resolution.
@@ -263,8 +274,9 @@ export function PrivacyPolicyPage() {
             number, email address or chat link.
           </p>
           <p>
-            We use your address and phone only to deliver your order and to reach you about it,
-            and the delivery partner we book is given what it needs to do that.
+            When you order from CropBid Fresh we are the seller, so our staff see your name,
+            phone number and address to pack and deliver the order. We use your address and
+            phone only to deliver your order and to reach you about it, and the delivery partner we book is given what it needs to do that.
           </p>
         </Section>
 
@@ -306,6 +318,11 @@ export function PrivacyPolicyPage() {
           <p>
             <strong>Google (sign-in)</strong>: only if you choose to continue with Google,
             Google learns that you are signing in to CropBid, under Google's own privacy policy.
+          </p>
+          <p>
+            <strong>Google (location)</strong>: only if you press &ldquo;Use my location&rdquo; in
+            the Android app, your phone sends Google your approximate location to find the PIN
+            code, under Google&rsquo;s own privacy policy.
           </p>
           <p>
             <strong>Expo and Google (Firebase)</strong>: if you turn on notifications in the

@@ -36,7 +36,7 @@ import { CompanyDetails } from '../components/CompanyDetails';
 import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '2 December 2026';
+const UPDATED = '24 December 2026';
 const CONTACT = 'info@cropbid.in';
 
 const JURISDICTION = 'Pune, Maharashtra';
@@ -136,10 +136,17 @@ export function TermsPage() {
           <p>
             CropBid is a venue where sellers and buyers find each other and agree a price. The
             contract of sale is between the two of you. We are not the seller, not the buyer,
-            and not a party to your trade.
+            and not a party to your trade, with the one exception below.
           </p>
           <p>
-            That means the seller — not CropBid — is responsible for the produce being what
+            <strong>CropBid Fresh is the exception.</strong> The vegetables, fruit and dairy in
+            the Fresh section under the name CropBid Fresh are sold to you by {COMPANY.name}{' '}
+            itself. We set the price, buy the goods and deliver them, and we are the seller you
+            are contracting with. Anything these terms say about the seller of an order means
+            us for a Fresh order.
+          </p>
+          <p>
+            For everything else, the seller and not CropBid is responsible for the produce being what
             the listing says it is: the crop, the variety, the quality grade, the weight, and
             its condition when it is handed over. We publish government mandi rates alongside
             listings as a reference price. They are published data, not our valuation of
@@ -156,8 +163,9 @@ export function TermsPage() {
             set — the limits are yours and the resulting deal is yours.
           </p>
           <p>
-            Accepting a bid sells the whole listing to that buyer. A household buying direct
-            takes only what they ordered, and the rest stays on sale until the stock runs out.
+            Accepting a bid sells the quantity in that bid to that buyer, and anything left
+            stays on sale. A household buying direct takes only what they ordered, and the rest
+            stays on sale until the stock runs out.
           </p>
           <p>
             You must comply with the law that applies to you, including food safety rules and
@@ -185,8 +193,9 @@ export function TermsPage() {
 
         <Section title="6. Prices, weights and fees">
           <p>
-            Sellers set prices. Household prices are quoted per kilogram and orders are placed
-            in kilograms, from 500&nbsp;g upward. Wholesale lots are quoted in the seller's own
+            Sellers set prices, and CropBid sets them for Fresh. Household prices are quoted per
+            kilogram, or per litre for milk. Shops and farms sell from 500&nbsp;g upward; Fresh
+            comes in the sizes shown on each item. Wholesale lots are quoted in the seller's own
             unit — kilogram, quintal or tonne.
           </p>
           <p>
@@ -198,11 +207,11 @@ export function TermsPage() {
           </p>
           <p>
             <strong>Household delivery.</strong> A household basket is ordered one shop at a
-            time. Delivery is free when a shop's items in your order come to ₹200 or more, and
+            time, and CropBid Fresh counts as one shop. Delivery is free when a shop's items in your order come to ₹200 or more, and
             costs ₹30 for that shop's order below ₹200. Each shop's order also carries a
             handling fee of ₹10, whatever it comes to. Both charges are shown in your basket
             before you order, are paid with the order, and are kept by CropBid rather than
-            passed to the seller.
+            passed to the seller. The 2% fee does not apply to Fresh.
           </p>
           <p>
             Weights are as declared by the seller. Fresh produce loses a little weight in
@@ -233,8 +242,15 @@ export function TermsPage() {
 
         <Section title="8. Delivery">
           <p>
-            Household delivery runs in Nagpur only for now. Every seller shows which of two
-            delivery promises applies before you add anything to your basket:
+            Household delivery runs in Nagpur and Wardha only for now. The PIN code in the
+            delivery address decides whether we deliver there: an order to one we do not serve is
+            refused before you pay. You are shown when an order will arrive before you pay for it:
+          </p>
+          <p>
+            <strong>CropBid Fresh</strong> is delivered every morning. An order paid for before
+            midnight, Indian time, arrives the next morning. An order paid for after midnight
+            goes with the morning after that, whenever it was placed. Each item has a limit on
+            how much we take in one day, and it stops being offered once that is reached.
           </p>
           <p>
             <strong>Local shops</strong> already hold the stock near you, so their orders arrive the same
@@ -263,19 +279,19 @@ export function TermsPage() {
         <Section title="9. Cancellations and refunds">
           <p>
             <strong>Household orders.</strong> You can cancel an order yourself, from that order
-            on the website or in the app, until the shop marks it as on the way. Cancelling calls
-            off everything you bought from that shop in that order: it comes as one delivery, so
+            on the website or in the app, until it is marked as on the way, by the shop or, for
+            Fresh, by us. Cancelling calls off everything you bought from that shop in that order: it comes as one delivery, so
             it is cancelled as one. Anything you have already paid, the delivery charge included,
             comes back to you.
           </p>
           <p>
-            Once the shop has marked it on the way it can no longer be cancelled, because fresh
+            Once it has been marked on the way it can no longer be cancelled, because fresh
             produce put aside for one order cannot always be sold to someone else. If something
             is wrong with it when it arrives, do not confirm the delivery, and tell us.
           </p>
           <p>
-            <strong>A shop can cancel too</strong>, up to the same point, where it cannot fulfil
-            what you ordered. It has to give a reason, you are shown that reason, and anything
+            <strong>A shop can cancel too</strong>, and so can we for a Fresh order, up to the
+            same point, where it cannot fulfil what you ordered. It has to give a reason, you are shown that reason, and anything
             you paid comes back to you the same way.
           </p>
           <p>
@@ -353,14 +369,15 @@ export function TermsPage() {
 
         <Section title="14. Our responsibility to you">
           <p>
-            Because the sale is between the buyer and the seller, we are not responsible for
-            the quality, safety, legality or delivery of anyone's produce, or for a user's
-            failure to do what they agreed. Our responsibility is to run the platform honestly
+            Where the sale is between you and another user, we are not responsible for the
+            quality, safety or legality of their produce, or for a user's failure to do what
+            they agreed. For CropBid Fresh we are the seller, so we are responsible to you for
+            what we sell and deliver, as any seller is. Our responsibility is to run the platform honestly
             and with reasonable care.
           </p>
           <p>
             Where we are liable to you, our liability for any deal is limited to the fee we
-            charged on it, except where the law does not allow that limit — nothing here
+            charged on it, or for a Fresh order to what you paid for it, except where the law does not allow that limit — nothing here
             excludes liability for fraud, for death or personal injury caused by negligence, or
             for anything else that cannot lawfully be excluded. Nothing in these terms affects
             the rights you have as a consumer under Indian law.

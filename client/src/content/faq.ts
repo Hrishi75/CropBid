@@ -44,15 +44,20 @@ export const FAQ_GROUPS: FaqGroup[] = [
     items: [
       {
         q: 'Which cities do you deliver to?',
-        a: 'Household delivery runs in Nagpur only for now. Fresh food does not travel well across a state and a few kilos cannot be freighted economically, so we only show you shops that can actually reach you. The wholesale side of CropBid, where lots move by the tonne, works across India.',
+        a: 'Household delivery runs in Nagpur and Wardha only for now, and the PIN code in your address decides whether we reach your door. Fresh food does not travel well across a state and a few kilos cannot be freighted economically, so we only show you what can actually reach you. The app and the website can check your location to tell you, or you can pick the city yourself, which is also how you order for family who live there. The wholesale side of CropBid, where lots move by the tonne, works across India.',
+      },
+      {
+        // CLAUDE.md §3e: CropBid sells Fresh itself, for orders PAID by midnight.
+        q: 'What is CropBid Fresh?',
+        a: 'Vegetables, fruit and dairy that CropBid sells to you itself, at prices we set. Order and pay before midnight and it is at your door the next morning. Each item has a limit on how much we take in one day, so something can run out before midnight; the list opens again after it. CropBid is the seller, so if anything is wrong with a Fresh order, it is ours to put right.',
       },
       {
         q: 'How soon will my order arrive?',
-        a: 'It depends who you buy from, and every shop says which it is before you add anything. A local shop is already holding the stock near you and delivers the same day. A farm picks your order after you place it and sends it in overnight, so it reaches you the next morning. If your basket has both, it arrives as two deliveries and the cart tells you so before you pay.',
+        a: 'It depends what you buy, and you are told before you pay. CropBid Fresh arrives the next morning if you pay before midnight. A local shop is already holding the stock near you, so its order arrives the same day. A farm selling by the kilo picks your order after you place it, and it reaches you the next morning. Each is a separate delivery, and the cart shows them separately. If no shop near you has joined yet, the Local shops section says so.',
       },
       {
         q: 'What is the smallest amount I can buy?',
-        a: 'Half a kilo. Everything on the shop side is priced and sold by the kilogram, and the quantity picker moves in 500 g steps, so you can buy 500 g of chillies without taking on a sack. There is no minimum order: delivery is free on ₹200 or more from a shop, and ₹30 for that shop\u2019s order below ₹200, plus a ₹10 handling fee on each shop\u2019s order. The quintal and tonne prices you may see elsewhere on CropBid are the wholesale market, which is a different part of the site.',
+        a: 'From a shop or a farm, half a kilo, and the quantity picker moves in 500 g steps. In CropBid Fresh each item has its own sizes, from 100 g for chillies or coriander, and milk is sold by the litre from 500 ml. There is no minimum order: delivery is free on ₹200 or more from a shop, and ₹30 for that shop\u2019s order below ₹200, plus a ₹10 handling fee on each shop\u2019s order. CropBid Fresh counts as one shop. The quintal and tonne prices you may see elsewhere on CropBid are the wholesale market, which is a different part of the site.',
       },
       {
         q: 'Why does the same vegetable cost different amounts at different shops?',
@@ -60,11 +65,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'Can I cancel an order?',
-        a: 'Yes, yourself, until the shop marks it as on the way. Open the order on the website or in the app and cancel it there. It calls off everything you bought from that shop in that order, because it comes as one delivery, and anything you have paid comes back to you, including the delivery and handling charges. We return it to the payment method you used, by hand rather than automatically, so allow a few working days for it to reach you. After the shop has sent it you cannot cancel: the produce has been picked for you. A shop can also cancel before it sends an order if it cannot fulfil it, and has to tell you why.',
+        a: 'Yes, yourself, until it is marked as on the way, by the shop or, for a CropBid Fresh order, by us. Open the order on the website or in the app and cancel it there. It calls off everything you bought from that shop in that order, because it comes as one delivery, and anything you have paid comes back to you, including the delivery and handling charges. We return it to the payment method you used, by hand rather than automatically, so allow a few working days for it to reach you. Once it is on the way you cannot cancel: the produce has been picked for you. A shop can also cancel before it sends an order if it cannot fulfil it, and has to tell you why. We can do the same with a Fresh order.',
       },
       {
         q: 'When do I pay, and what if the order never turns up?',
-        a: 'You pay after placing the order, and CropBid holds the money rather than passing it straight on. The seller only becomes due their share once you confirm the delivery arrived. If it never arrives, do not confirm it: the money stays held, and you can report the problem to us.',
+        a: 'You pay as you place the order. When you buy from a shop or a farm, CropBid holds the money rather than passing it straight on, and the seller only becomes due their share once you confirm the delivery arrived. A CropBid Fresh order is paid to CropBid, which is the seller. Either way, if it never arrives, do not confirm it, and report the problem to us.',
       },
     ],
   },
@@ -78,7 +83,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'Can I sell to households as well as to bulk buyers?',
-        a: 'Not directly. Bids and auctions on a lot are for businesses. Households buy through CropBid: they see the local shops in their area, or order farm produce for the next morning, which CropBid delivers to their door. A farm or wholesaler never deals with a household itself. If you add a price per kilo to your lot, CropBid can offer it to households and handles the order and the delivery; you see only the buyer\u2019s name. Household delivery is in Nagpur only for now.',
+        a: 'Not directly. Bids and auctions on a lot are for businesses. Households buy through CropBid: they order from CropBid Fresh, see the local shops in their area, or buy farm produce for the next morning, and CropBid delivers it to their door. A farm or wholesaler never deals with a household itself. If you add a price per kilo to your lot, CropBid can offer it to households and handles the order and the delivery; you see only the buyer\u2019s name. Household delivery is in Nagpur and Wardha only for now.',
       },
       {
         q: 'How long does seller approval take?',
@@ -96,7 +101,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'Does it cost anything to join CropBid?',
-        a: 'Creating an account, listing crops and checking mandi rates are free; CropBid charges a flat 2% only when a deal settles. Delivery on a wholesale deal is charged separately, and who pays it is agreed with the deal. Fresh produce bought from a farm is delivered to your door the next morning. You sign up with your name, a mobile number, an email address if you have one, and a password, and sign in with the number or the email, or continue with your Google account instead, on the website and in versions of the Android app that show the button. CropBid is available in English, Hindi and Marathi.',
+        a: 'Creating an account, listing crops and checking mandi rates are free; CropBid charges a flat 2% only when a deal settles. Delivery on a wholesale deal is charged separately, and who pays it is agreed with the deal. You sign up with your name, a mobile number, an email address if you have one, and a password, and sign in with the number or the email, or continue with your Google account instead, on the website and in versions of the Android app that show the button. CropBid is available in English, Hindi and Marathi.',
       },
       {
         q: 'What are live mandi rates and where do they come from?',
@@ -104,7 +109,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       },
       {
         q: 'Who buys on CropBid?',
-        a: 'Businesses of every size buy by the lot: restaurants and cafés, small food businesses, wholesalers, food processors, FMCG companies, exporters and retailers. Business buyers apply and are reviewed the same way sellers are. Households in Nagpur also buy through CropBid, by the kilo from local shops or farm produce delivered the next morning.',
+        a: 'Businesses of every size buy by the lot: restaurants and cafés, small food businesses, wholesalers, food processors, FMCG companies, exporters and retailers. Business buyers apply and are reviewed the same way sellers are. Households in Nagpur and Wardha also buy: vegetables, fruit and dairy from CropBid Fresh for the next morning, and by the kilo from local shops and farms.',
       },
     ],
   },

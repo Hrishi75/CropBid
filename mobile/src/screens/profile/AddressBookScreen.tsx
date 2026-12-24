@@ -10,7 +10,8 @@
 // temple" is a real and useful address, and a required "Street line 2" makes it
 // unenterable. What is structured is only what gets used: a label to pick
 // between them, a phone for whoever is receiving it, and a landmark, which
-// riders read first.
+// riders read first. The PIN code has its own box because it decides whether we
+// go there at all (lib/deliveryArea), and is kept on the end of that one line.
 //
 // THE CITY IS THE ACCOUNT'S DELIVERY CITY, not a field. `User.location` decides
 // which shelf the shopper sees and the server refuses purchases that cross it,
@@ -45,11 +46,13 @@ import {
   createAddress,
   deleteAddress,
   fetchAddresses,
+  retailCities,
   setDefaultAddress,
   updateAddress,
 } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
-import type { Address } from '../../api/types';
+import type { Address, RetailCity } from '../../api/types';
+import { checkPin, joinPin, pinDigits, splitPin } from '../../lib/deliveryArea';
 import { useAuth } from '../../context/AuthContext';
 import { colors, design, font, radius, spacing } from '../../theme';
 
@@ -225,6 +228,8 @@ function AddressEditor({
 
   const [label, setLabel] = useState('');
   const [line, setLine] = useState('');
+  const [pin, setPin] = useState('');
+  const [places, setPlaces] = useState<RetailCity[]>([]);
   const [landmark, setLandmark] = useState('');
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
@@ -236,23 +241,45 @@ function AddressEditor({
   useEffect(() => {
     if (!open) return;
     setLabel(address?.label ?? '');
-    setLine(address?.line ?? '');
+    const at = splitPin(address?.line ?? '');
+    setLine(at.text);
+    setPin(at.pin);
     setLandmark(address?.landmark ?? '');
     setPhone(address?.phone ?? '');
     setError(null);
   }, [open, address]);
 
+  // To check the PIN against. Without it the server still checks, at checkout.
+  useEffect(() => {
+    if (!open || places.length > 0) return;
+    let on = true;
+    retailCities().then((rows) => { if (on) setPlaces(rows); }).catch(() => {});
+    return () => { on = false; };
+  }, [open, places.length]);
+
   async function save() {
     if (saving) return;
     if (!label.trim()) { setError(t('Give this address a name, like Home or Office')); return; }
-    if (!line.trim()) { setError(t('Enter the address')); return; }
+    // Typed on the end of the address instead of in its own box is fine too.
+    const at = pin === '' ? splitPin(line) : { text: line, pin };
+    if (!at.text.trim()) { setError(t('Enter the address')); return; }
+    const check = checkPin(at.pin, city, places);
+    if (check.kind === 'incomplete') { setError(t('Enter the 6-digit PIN code')); return; }
+    if (check.kind === 'elsewhere') {
+      setError(t('{{pin}} is in {{other}}, and your delivery city is {{city}}. Change your delivery city first.', { pin: at.pin, other: check.city, city }));
+      return;
+    }
+    if (check.kind === 'outside') {
+      setError(t("We don't deliver to {{pin}} yet. Your delivery city is {{city}}.", { pin: at.pin, city }));
+      return;
+    }
 
     setSaving(true);
     setError(null);
     try {
       const input = {
         label: label.trim(),
-        line: line.trim(),
+        line: joinPin(at.text, at.pin),
         city,
         landmark: landmark.trim() || null,
         phone: phone.trim() || null,
@@ -299,7 +326,17 @@ function AddressEditor({
                 placeholderTextColor={design.ink3}
                 style={[styles.input, styles.inputTall]}
                 multiline
-                maxLength={500}
+                maxLength={480}
+              />
+
+              <Text style={styles.field}>{t('PIN code')}</Text>
+              <TextInput
+                value={pin}
+                onChangeText={(typed) => setPin(pinDigits(typed))}
+                placeholder={t('6 digits')}
+                placeholderTextColor={design.ink3}
+                keyboardType="number-pad"
+                style={styles.input}
               />
 
               <Text style={styles.field}>{t('Landmark (optional)')}</Text>

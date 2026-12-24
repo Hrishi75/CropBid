@@ -14,6 +14,7 @@
 // =============================================================================
 
 import type { Transaction } from '../../types';
+import { deliveryMorning, formatDeliveryDay, morningPassed } from '../../utils/freshWindow';
 
 export interface OrderStage {
   label: string;
@@ -23,7 +24,19 @@ export interface OrderStage {
   action: string | null;
 }
 
-export function ORDER_STAGE(order: Transaction): OrderStage {
+/**
+ * The morning a paid Fresh order is due, as a day to look for. Null once that
+ * morning has gone by: the order then says only what is known, that it is
+ * still being packed.
+ */
+export function freshDueOn(order: Transaction, lang: string): string | null {
+  const paidAt = order.listing?.fresh && order.retailOrder?.paidAt ? new Date(order.retailOrder.paidAt) : null;
+  if (!paidAt || morningPassed(paidAt, new Date())) return null;
+  return formatDeliveryDay(deliveryMorning(paidAt), lang);
+}
+
+/** `dueOn` is freshDueOn's answer, where the caller has a language to give it. */
+export function ORDER_STAGE(order: Transaction, dueOn: string | null = null): OrderStage {
   // Cancelled wins over everything: an order nobody is sending has no delivery
   // stage worth reading, and its payment line is either "never taken" or
   // "coming back".
@@ -46,12 +59,12 @@ export function ORDER_STAGE(order: Transaction): OrderStage {
 
   switch (order.deliveryStatus) {
     case 'PENDING':
-      return { label: 'Preparing your order', color: 'var(--cb-wheat)', action: null };
+      return { label: dueOn ? `Arrives ${dueOn}, in the morning` : 'Preparing your order', color: 'var(--cb-wheat)', action: null };
     case 'IN_TRANSIT':
       return { label: 'On the way', color: 'var(--cb-wheat)', action: null };
     case 'DELIVERED':
-      // The only step that releases the grower's money, so it is worth nudging.
-      return { label: 'Delivered — tell us it arrived', color: 'var(--cb-ember)', action: 'Confirm' };
+      // The step that marks a seller due their money, so it is worth nudging.
+      return { label: 'Delivered. Tell us it arrived', color: 'var(--cb-ember)', action: 'Confirm' };
     case 'CONFIRMED':
       return { label: 'Completed', color: 'var(--cb-forest)', action: null };
     default:

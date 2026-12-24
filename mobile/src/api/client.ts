@@ -199,6 +199,9 @@ export async function keepAliveSession(): Promise<void> {
 // Pull a human-readable message out of an axios error.
 export function errorMessage(e: unknown, fallback = 'Something went wrong'): string {
   if (axios.isAxiosError(e)) {
+    // A crash on our side says only "Internal server error", which tells a
+    // shopper nothing. What the screen was trying to do does.
+    if (e.response?.status === 500) return fallback;
     return (e.response?.data as { message?: string })?.message ?? e.message ?? fallback;
   }
   return fallback;

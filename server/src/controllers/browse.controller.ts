@@ -8,6 +8,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import * as browseService from '../services/browse.service';
+import { getFreshShelf } from '../services/fresh.service';
 import { RETAIL_DELIVERY, RETAIL_HANDLING_FEE } from '../services/retailOrder.service';
 import { paymentsEnabled } from '../utils/paymentsEnabled';
 
@@ -33,6 +34,7 @@ export async function browseListings(req: Request, res: Response, next: NextFunc
       minQuintals: req.query.minQuintals ? Number(req.query.minQuintals) || undefined : undefined,
       search: req.query.search as string,
       directSale: req.query.directSale === 'true',
+      excludeFresh: req.query.excludeFresh === 'true',
       page: Number(req.query.page) || undefined,
       limit: Number(req.query.limit) || undefined,
       sort: req.query.sort as string,
@@ -76,7 +78,6 @@ export async function getFilters(req: Request, res: Response, next: NextFunction
   }
 }
 
-// GET /api/browse/cities — cities with live retail stock (consumer city picker)
 // GET /api/browse/retail-rules — the numbers the storefront has to agree with
 //
 // Served rather than hardcoded in each client, because a delivery charge the
@@ -103,9 +104,19 @@ export async function getRetailRules(_req: Request, res: Response, next: NextFun
   }
 }
 
+// GET /api/browse/cities: every city we deliver to homes in (the city picker)
 export async function getRetailCities(_req: Request, res: Response, next: NextFunction) {
   try {
     res.json(await browseService.getRetailCities());
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/browse/fresh?city=Nagpur: CropBid's own list, by section
+export async function getFresh(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json(await getFreshShelf(typeof req.query.city === 'string' ? req.query.city : ''));
   } catch (error) {
     next(error);
   }

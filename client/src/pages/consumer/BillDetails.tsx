@@ -15,7 +15,7 @@
 // shopper's bill shows only what the shopper pays.
 // =============================================================================
 
-import { formatCurrency } from '../../utils/currency';
+import { formatExact as formatCurrency } from '../../utils/currency';
 import type { RetailRules } from '../../types';
 
 interface BillDetailsProps {
@@ -34,6 +34,8 @@ interface BillDetailsProps {
   excludedCount?: number;
   /** How many separate orders this bill becomes: one per shop. */
   orderCount?: number;
+  /** The whole bill is CropBid Fresh: one seller, and it is CropBid. */
+  freshOnly?: boolean;
 }
 
 function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
@@ -58,13 +60,14 @@ export function BillDetails({
   rules,
   excludedCount = 0,
   orderCount,
+  freshOnly = false,
 }: BillDetailsProps) {
   return (
     <div className="cb-card">
       <div className="cb-eyebrow" style={{ marginBottom: 10 }}>Bill details</div>
 
       <Row
-        label={`Items total (${itemCount} ${itemCount === 1 ? 'lot' : 'lots'})`}
+        label={`Items total (${itemCount} ${itemCount === 1 ? 'item' : 'items'})`}
         value={formatCurrency(itemsTotal, currency)}
       />
       <Row
@@ -95,16 +98,17 @@ export function BillDetails({
 
       {excludedCount > 0 && (
         <p className="cb-tiny" style={{ color: 'var(--cb-ember)', marginTop: 10 }}>
-          {excludedCount === 1 ? '1 lot in your cart is' : `${excludedCount} lots in your cart are`}{' '}
-          not in this bill — see the note on {excludedCount === 1 ? 'it' : 'them'} above.
+          {excludedCount === 1 ? '1 item in your cart is' : `${excludedCount} items in your cart are`}{' '}
+          not in this bill. See the note on {excludedCount === 1 ? 'it' : 'them'} above.
         </p>
       )}
 
       {rules && (
         <p className="cb-tiny" style={{ color: 'var(--cb-ink-3)', marginTop: 10 }}>
-          Delivery is free on {formatCurrency(rules.freeDeliveryFrom, currency)} or more from a
-          shop, and {formatCurrency(rules.deliveryFee, currency)} per shop below that.
-          {rules.handlingFee ? ` A ${formatCurrency(rules.handlingFee, currency)} handling fee applies to each shop order.` : ''}
+          Delivery is free on {formatCurrency(rules.freeDeliveryFrom, currency)} or
+          more{freshOnly ? '' : ' from a shop'}, and {formatCurrency(rules.deliveryFee, currency)}{' '}
+          {freshOnly ? '' : 'per shop '}below that.
+          {rules.handlingFee ? ` A ${formatCurrency(rules.handlingFee, currency)} handling fee applies to each ${freshOnly ? '' : 'shop '}order.` : ''}
         </p>
       )}
 
@@ -116,8 +120,8 @@ export function BillDetails({
       )}
 
       <p className="cb-tiny" style={{ color: 'var(--cb-ink-3)', marginTop: 10 }}>
-        You pay as soon as the order is placed. Money is held by CropBid and released to the
-        seller only once you confirm the delivery arrived.
+        You pay as soon as the order is placed.
+        {!freshOnly && ' Money is held by CropBid and released to the seller only once you confirm the delivery arrived.'}
       </p>
     </div>
   );

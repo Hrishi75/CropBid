@@ -228,12 +228,13 @@ export async function getAdminAnalytics() {
     perMonth(Prisma.sql`SELECT ${month}, count(*)::int AS value FROM "User" GROUP BY 1, 2`),
     // Lots put up for sale. A requirement fill or a supply-contract batch is
     // a SOLD listing made to carry the deal, never shown to anyone, so it is
-    // left out of the lot count and the crop ranking.
-    perMonth(Prisma.sql`SELECT ${month}, count(*)::int AS value FROM "Listing" WHERE NOT "isRequirementFill" GROUP BY 1, 2`),
+    // left out of the lot count and the crop ranking. So is CropBid's own
+    // Fresh list, which no seller put up.
+    perMonth(Prisma.sql`SELECT ${month}, count(*)::int AS value FROM "Listing" WHERE NOT "isRequirementFill" AND "freshKey" IS NULL GROUP BY 1, 2`),
     perMonth(Prisma.sql`SELECT ${month}, count(*)::int AS value FROM "Bid" GROUP BY 1, 2`),
     prisma.listing.groupBy({
       by: ['cropName'],
-      where: { isRequirementFill: false },
+      where: { isRequirementFill: false, freshKey: null },
       _count: { _all: true },
       orderBy: { _count: { cropName: 'desc' } },
       take: 10,

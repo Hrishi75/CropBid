@@ -33,7 +33,7 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './AuthContext';
-import type { Listing, QualityGrade, SellerType, Unit } from '../types';
+import type { FreshInfo, Listing, QualityGrade, SellerType, Unit } from '../types';
 import { pricePerKg } from '../utils/units';
 import { sellerDisplayName } from '../utils/partner';
 
@@ -81,6 +81,8 @@ export interface CartItem {
   sellerType?: SellerType | null;
   qualityGrade: QualityGrade;
   organic: boolean;
+  /** Set on CropBid's own Fresh items: their names, sizes and step (utils/fresh). */
+  fresh?: FreshInfo | null;
   /**
    * Reference for the ONE purchase this line intends, sent with the line to
    * /retail-orders so a retry after a lost response returns the order that
@@ -260,6 +262,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         sellerType: listing.farmer?.sellerType ?? null,
         qualityGrade: listing.qualityGrade,
         organic: listing.organic,
+        fresh: listing.fresh ?? null,
         // The key tracks the INTENT, not the click. Setting the same lot to
         // the same amount it already held changes nothing about what is being
         // bought, so the key has to survive it — that path is reached by

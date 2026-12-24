@@ -13,7 +13,8 @@
 
 import { prisma } from '../lib/prisma';
 import { KG_PER_UNIT } from '../utils/units';
-import { isRetailCity, retailCityFilter } from '../utils/retailCities';
+import { isRetailCity } from '../utils/retailCities';
+import { servedPlaces } from './deliveryArea.service';
 import { PUBLIC_SELLER_SELECT, nameOnlySellers } from './publicSeller';
 
 
@@ -39,6 +40,8 @@ interface BrowseQuery {
   // of the total as well as the page, or the count promises lots it cannot
   // buy. A plain filter: it can only hide lots, so it needs no sign-in.
   excludeSellerUserId?: string;
+  // Leave out CropBid's own Fresh items, for clients that fetch them apart.
+  excludeFresh?: boolean;
   // Pagination
   page?: number;
   limit?: number;
@@ -60,6 +63,12 @@ export async function browseListings(query: BrowseQuery) {
   const where: any = {
     status: 'ACTIVE', // Only show active listings to buyers
   };
+
+  // CropBid's own Fresh items are for homes. They are never on the trade
+  // market, and a household client that reads them from /browse/fresh says so,
+  // or fifty of them would fill the page the farms' lots should be on. App
+  // builds from before that endpoint still get them here.
+  if (!query.directSale || query.excludeFresh) where.freshKey = null;
 
   if (query.crop) {
     where.cropName = { equals: query.crop, mode: 'insensitive' };
@@ -211,7 +220,7 @@ interface SmartMatchContext {
 export async function smartMatch(context: SmartMatchContext, limitResults: number = 10) {
   // Fetch active listings with farmer info
   const listings = await prisma.listing.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: 'ACTIVE', freshKey: null },
     include: {
       farmer: { select: PUBLIC_SELLER_SELECT },
       _count: { select: { bids: true } },
@@ -278,45 +287,35 @@ export async function smartMatch(context: SmartMatchContext, limitResults: numbe
 // =============================================================================
 // RETAIL CITIES — where the shop can actually deliver from
 // =============================================================================
-// Powers the consumer storefront's city picker. A city is returned only when
-// it is one CropBid delivers to (RETAIL_CITIES) AND it has live direct-sale
-// stock, so a shopper can never pick their way into an empty shelf, nor into a
-// city where shops hold stock but nobody delivers.
+// Powers the consumer storefront's city picker: every city CropBid delivers to
+// (RETAIL_PLACES), whether or not anything is on sale there today. Each comes
+// with its circle and its PIN codes, so a client can tell somebody whether we
+// reach them without sending us where they are.
 //
-// Deliberately NOT every city with a listing: a town with only bulk lots cannot
-// serve a household, and offering it would promise a shop that isn't there.
+// It used to return only cities with live stock, so that nobody could pick
+// their way into an empty shelf. The result was worse: with no stock anywhere
+// the picker had nothing to pick, and the app could not get past its first
+// screen. An empty shelf says so in its own words; an empty picker cannot.
 export async function getRetailCities() {
-  const rows = await prisma.listing.findMany({
-    where: {
-      status: 'ACTIVE',
-      directSaleEnabled: true,
-      remainingQuantity: { gt: 0 },
-      ...retailCityFilter(),
-    },
-    select: { location: true, state: true },
-    distinct: ['location'],
-    orderBy: { location: 'asc' },
-  });
-
-  return rows.map((r) => ({ city: r.location, state: r.state }));
+  return servedPlaces();
 }
 
 export async function getAvailableFilters() {
   const [crops, states, countries] = await Promise.all([
     prisma.listing.findMany({
-      where: { status: 'ACTIVE' },
+      where: { status: 'ACTIVE', freshKey: null },
       select: { cropName: true },
       distinct: ['cropName'],
       orderBy: { cropName: 'asc' },
     }),
     prisma.listing.findMany({
-      where: { status: 'ACTIVE' },
+      where: { status: 'ACTIVE', freshKey: null },
       select: { state: true },
       distinct: ['state'],
       orderBy: { state: 'asc' },
     }),
     prisma.listing.findMany({
-      where: { status: 'ACTIVE' },
+      where: { status: 'ACTIVE', freshKey: null },
       select: { country: true },
       distinct: ['country'],
       orderBy: { country: 'asc' },
@@ -388,6 +387,8 @@ export async function listRetailShops(query: RetailShopQuery) {
   const listings = await prisma.listing.findMany({
     where: {
       ...RETAIL_STOCK,
+      // CropBid's Fresh list is its own section, not a shop among the shops.
+      freshKey: null,
       location: { equals: query.city, mode: 'insensitive' },
     },
     select: {

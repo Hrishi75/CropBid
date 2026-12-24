@@ -8,7 +8,7 @@
 // Errors thrown in services bubble up to the global errorHandler middleware.
 // =============================================================================
 
-import { toAsciiDigits } from '../services/auth.service';
+import { toAsciiDigits } from '../utils/digits';
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import * as authService from '../services/auth.service';

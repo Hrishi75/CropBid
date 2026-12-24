@@ -29,7 +29,7 @@ import { useNavigation } from '@react-navigation/native';
 import { EASE_OUT, PressScale, Pop } from './motion';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { money } from '../lib/format';
+import { exactMoney } from '../lib/format';
 import { colors, design, font } from '../theme';
 
 export function CartBar({ overTabBar = false }: { overTabBar?: boolean }) {
@@ -54,7 +54,7 @@ export function CartBar({ overTabBar = false }: { overTabBar?: boolean }) {
   // to say.
   if (user?.role !== 'CONSUMER' || items.length === 0) return null;
 
-  const label = count === 1 ? '1 lot' : `${count} lots`;
+  const label = count === 1 ? t('1 item') : t('{{n}} items', { n: count });
 
   return (
     <Animated.View
@@ -84,7 +84,7 @@ export function CartBar({ overTabBar = false }: { overTabBar?: boolean }) {
         </Pop>
         <View style={styles.txt}>
           <Text style={styles.items}>{label}</Text>
-          <Text style={styles.total}>{money(snapshotTotal, currency)}</Text>
+          <Text style={styles.total}>{exactMoney(snapshotTotal, currency)}</Text>
         </View>
         <Text style={styles.cta}>{t('View cart →')}</Text>
       </PressScale>

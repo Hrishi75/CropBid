@@ -53,6 +53,7 @@ const TYPE_ICONS: Record<string, typeof Bell> = {
   PAYOUT_DETAILS_MISSING: Wallet,
   RETAIL_REFUND_DUE: AlertTriangle,
   RETAIL_OVERPAID: AlertTriangle,
+  FRESH_ORDER: Package,
 };
 
 // Needs the reader to act (an answer, a payment), so it is marked in ember;
@@ -176,6 +177,9 @@ export function NotificationDropdown() {
       // /transactions/:id, and getTransaction() authorises on farmerId/buyerId
       // only, so an admin following it gets a 403 on their own notification.
       navigate(`/admin/logistics/book/${data?.transactionId}`);
+    } else if (notification.type === 'FRESH_ORDER') {
+      // The morning this order goes out, with everything else that does.
+      navigate(`/admin/fresh?day=${data?.freshDay ?? ''}&city=${encodeURIComponent(data?.freshCity ?? '')}`);
     } else if (notification.type === 'SECURITY_ALERT') {
       // A possible breach: the register is where the 72 hours start.
       navigate('/admin/incidents');

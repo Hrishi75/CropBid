@@ -18,7 +18,8 @@ Testers can have it sooner. The public release waits for all of these:
 | What | Why | Who |
 |---|---|---|
 | Report and block | Google wants in-app ways to report content and users, and to block users, in apps that show what users post. Not built. | Code |
-| Nagpur shops with real stock | On 1 Dec the live API had no shops and no delivery cities, so a shopper has nothing to open. | Ops |
+| Fresh prices in Nagpur and Wardha | A city with no prices shows an empty list. Type them in Admin → Fresh, one city at a time; "Copy prices from" fills one in from the other. | Ops |
+| The delivery areas confirmed | The PIN codes at Admin → Delivery areas decide who can order. Go through them and take off any CropBid will not really drive to. | Founder |
 | Remove or fix the test-looking onion lot | It was the only live lot: 400 kg at ₹700 a kg. | Ops |
 | Razorpay connected on the API | Until then the app says "Ordering opens soon" and nobody can order or pay. It opens by itself once both keys are set. Restart the app to see it. | Founder |
 | A real payment tested on a phone | The payment window is a web view, and its code says UPI cannot open the person's UPI app. Most shoppers pay by UPI, so fix that and test a real payment first. | Code, founder |
@@ -142,7 +143,7 @@ Testers can have it sooner. The public release waits for all of these:
 
 **App name** (30 max): CropBid
 
-**Short description** (80 max): Buy and sell crops at mandi rates. Fresh produce delivered in Nagpur.
+**Short description** (80 max): Buy and sell crops at mandi rates. Fresh food in Nagpur and Wardha.
 
 **Category:** Shopping
 
@@ -152,15 +153,16 @@ Testers can have it sooner. The public release waits for all of these:
 
 **Privacy policy:** https://cropbid.in/privacy
 
-**Full description** (4,000 max). Publish it only once people can order in Nagpur:
+**Full description** (4,000 max). Publish it only once people can order in both cities:
 
 > CropBid connects Indian farmers, shops and businesses directly, with the day's
 > mandi rates in view.
 >
-> FOR HOMES IN NAGPUR
-> Choose a local shop, see what is on its shelf and buy by the kilo. Delivery is
-> free when you spend ₹200 or more at one shop, and ₹30 below that. A ₹10
-> handling fee applies to each shop order.
+> FOR HOMES IN NAGPUR AND WARDHA
+> Order vegetables, fruit and milk from CropBid Fresh before midnight and they
+> are at your door the next morning. Delivery is free on ₹200 or more, and ₹30
+> below that. A ₹10 handling fee applies to each order. Local shops, with
+> same-day delivery, open as they join.
 >
 > FOR FARMERS AND SELLERS
 > List your harvest or stock, receive offers and negotiate. Creating an account
@@ -205,7 +207,9 @@ To redraw the graphics and app icons, run `npm ci` in `server/`, then run
 
 **App access:** some features need a login. Make three accounts on production
 for Google's reviewer: a shopper, an approved seller and an approved business
-buyer. Put their logins only in Play Console. Explain that shops are in Nagpur.
+buyer. Put their logins only in Play Console. Explain that household delivery is in
+Nagpur and Wardha only, so on the home screen they should pick Nagpur from the
+list instead of pressing "Use my location".
 
 | Form | Answer |
 |---|---|
@@ -221,6 +225,12 @@ buyer. Put their logins only in Play Console. Explain that shops are in Nagpur.
 to read the photo library. It asks for the camera only to take a profile photo.
 It does not ask for the microphone. On Android 9 and older, taking a photo also
 needs the old storage permission, so do not block `WRITE_EXTERNAL_STORAGE`.
+
+**Location:** approximate only, while the app is open, and only after the person
+presses "Use my location" on the city screen. It is for one thing: finding the
+PIN code they are near, to say whether CropBid delivers there. The precise permission is blocked in
+`app.json` (`ACCESS_FINE_LOCATION`), and there is no background location, so
+Google's background location form does not apply. Nothing breaks if they say no.
 
 **Notifications:** Android 13 and newer ask the person first, after our own card.
 Offers are a separate switch that starts off.
@@ -257,9 +267,16 @@ If the form asks how accounts are made: username and password, and OAuth
 | Photos | Listings, profile photo | No |
 | Messages sent with bids, offers and contracts | Making deals | No |
 | Other content people write: listings and requests | The marketplace | Only when used |
+| Approximate location | App functionality: to say whether we deliver there | No |
 
-The app does not use the phone's GPS, contacts or microphone, and has no
-analytics or crash reporting tool. Card and UPI details go to Razorpay, not to
+**Tick Approximate location, never Precise.** CropBid's servers never get it, but
+Google counts data as collected when it leaves the phone, and Android's own PIN
+code lookup sends it to Google. Do not claim it is "processed ephemerally": that
+is Google's service, and we cannot promise what it keeps. Purpose: App
+functionality only. Not required, because the city can be picked by hand.
+
+The app does not use contacts or the microphone, and has no analytics or crash
+reporting tool. Card and UPI details go to Razorpay, not to
 CropBid's servers. Adding any of those means changing this form and `/privacy`.
 
 ## Wallet

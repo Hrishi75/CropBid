@@ -19,6 +19,8 @@
 // Stripe) would replace the payment status transitions in production.
 // =============================================================================
 
+import { withFresh } from '../utils/freshCatalogue';
+import { isHouse } from '../utils/house';
 import { prisma } from '../lib/prisma';
 import { PUBLIC_SELLER_SELECT, nameOnlySellers } from './publicSeller';
 import { Prisma } from '../generated/prisma/client';
@@ -193,7 +195,9 @@ export async function createTransaction(
   }
 
   const totalAmount = bid.bidPricePerUnit * bid.quantity;
-  const platformFeeAmount = totalAmount * (PLATFORM_FEE_PERCENT / 100);
+  // CropBid does not charge itself 2% of what it sells itself (Fresh, §3e).
+  const platformFeePercent = isHouse(bid.listing.farmer.userId) ? 0 : PLATFORM_FEE_PERCENT;
+  const platformFeeAmount = totalAmount * (platformFeePercent / 100);
 
   const transaction = await client.transaction.create({
     data: {
@@ -204,7 +208,7 @@ export async function createTransaction(
       finalPricePerUnit: bid.bidPricePerUnit,
       totalAmount,
       currency: bid.currency,
-      platformFeePercent: PLATFORM_FEE_PERCENT,
+      platformFeePercent,
       platformFeeAmount,
       // Capture-only Razorpay flow: deal is matched but money isn't in escrow until
       // the buyer actually pays (see payment.service.ts). Was 'ESCROW' (simulated).
@@ -295,7 +299,7 @@ export async function getMyTransactions(userId: string, role: string) {
   // Ops see firm names; the two sides do not.
   const names = role === 'ADMIN' ? <T,>(v: T) => v : nameOnlySellers;
   return names(redactTransactionContacts(transactions, { userId, role }).map((t) => {
-    const withFreight = { ...t, freight: freightSummary(t), shipment: routeForViewer(t.shipment, t, userId, role) };
+    const withFreight = { ...t, listing: withFresh(t.listing), freight: freightSummary(t), shipment: routeForViewer(t.shipment, t, userId, role) };
     return t.contactReleased
       ? withFreight
       : { ...withFreight, bid: { ...t.bid, deliveryAddress: null, contactPhone: null } };
@@ -359,7 +363,7 @@ export async function getTransaction(transactionId: string, userId: string, role
   // the side the contact gate is for. The role is passed as FARMER rather than
   // as sent so that holds whatever the account's role says; an admin is passed
   // as ADMIN and sees both sides' contact, as on every other admin read.
-  const viewed = { ...redactTransactionContact(transaction, { userId, role: isAdmin ? 'ADMIN' : 'FARMER' }), freight: freightSummary(transaction) };
+  const viewed = { ...redactTransactionContact(transaction, { userId, role: isAdmin ? 'ADMIN' : 'FARMER' }), listing: withFresh(transaction.listing), freight: freightSummary(transaction) };
   return (isAdmin ? <T,>(v: T) => v : nameOnlySellers)(viewed.contactReleased
     ? viewed
     : { ...viewed, bid: { ...viewed.bid, deliveryAddress: null, contactPhone: null } });

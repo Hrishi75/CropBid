@@ -8,18 +8,17 @@
 //
 // MULTIPLE SKUs PER ROW. One pack size is enough for a card in a rail; it is
 // not enough here. Somebody who wants 5 kg of onions should tap "5 kg", not
-// "1 kg" and then +1 four times. The sizes come off a fixed ladder anchored to
-// each crop's own base pack, so a spice never starts at a kilo and a staple
-// never starts at 100 g. See lib/catalog `packVariants`.
+// "1 kg" and then +1 four times. CropBid's own Fresh items carry their sizes
+// (lib/fresh); a farm's come off a fixed ladder anchored to the crop's own base
+// pack (lib/catalog `packVariants`), so a staple never starts at 100 g.
 //
 // THE SIZE CHIP IS THE BUY BUTTON. Tapping "2 kg" puts 2 kg in the basket, and
 // the row then shows a stepper for that line instead. Selecting a size and then
 // hunting for a separate ADD is two taps where one will do, and the chip
 // already says exactly what it will do.
 //
-// EVERY ROW IS A REAL LOT. Nothing here is a catalogue entry with no seller
-// behind it: the list is built from what the browse feed returned, so a crop
-// nobody is selling simply is not on it.
+// EVERY ROW IS ON SALE. Nothing here is a catalogue entry nobody is selling:
+// the list is what the server returned, so an item with no price is not on it.
 // =============================================================================
 
 import React from 'react';
@@ -30,7 +29,8 @@ import { PressScale } from './motion';
 import { QuantityStepper } from './QuantityStepper';
 import { IconLeaf } from './icons';
 import { type PackVariant } from '../lib/catalog';
-import { money } from '../lib/format';
+import { cropNames, soldBy } from '../lib/fresh';
+import { exactMoney } from '../lib/format';
 import { listingImage } from '../utils/cropImages';
 import type { Listing } from '../api/types';
 import { colors, design, font, radius, spacing } from '../theme';
@@ -72,6 +72,10 @@ export function DeliveryList({
   rows: DeliveryRow[];
   /** Null for anyone who is not a signed-in shopper: they read the list, they do not fill it. */
   cart: ((listing: Listing) => DeliveryRowCart) | null;
+  /**
+   * Opens a farm's lot. A Fresh item has no page to open: the row already says
+   * everything there is to say about it.
+   */
   onOpen: (listing: Listing) => void;
   /**
    * A signed-out visitor tapping a size. Given only for guests, who could
@@ -91,7 +95,7 @@ export function DeliveryList({
           listing={listing}
           variants={variants}
           cart={cart ? cart(listing) : null}
-          onOpen={() => onOpen(listing)}
+          onOpen={listing.fresh ? undefined : () => onOpen(listing)}
           onGuestPick={onGuestPick ? (v) => onGuestPick(listing, v) : undefined}
         />
       ))}
@@ -109,38 +113,47 @@ function Row({
   listing: Listing;
   variants: PackVariant[];
   cart: DeliveryRowCart | null;
-  onOpen: () => void;
+  onOpen?: () => void;
   onGuestPick?: (variant: PackVariant) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const photo = listingImage(listing);
-  // `Unit` is KG | QUINTAL | TONNE; there is no LITRE on a listing, so a litre
-  // branch here would be unreachable. Dairy is denominated in KG like the rest.
-  const perKg = variants[0].price / variants[0].kg;
+  const { fresh } = listing;
+  const { name, also } = cropNames(listing, i18n.language);
+  // A Fresh item is priced per kilo already; a farm's lot may be per quintal.
+  const perKg = fresh ? listing.retailPricePerUnit! : variants[0].price / variants[0].kg;
   const inCart = cart?.inCart ?? 0;
 
   return (
     <View style={styles.row}>
-      <PressScale onPress={onOpen} scaleTo={0.99} style={styles.rowTopSlot} cardStyle={styles.rowTop}>
+      <PressScale onPress={onOpen} scaleTo={onOpen ? 0.99 : 1} style={styles.rowTopSlot} cardStyle={styles.rowTop}>
         {photo ? (
           <Image source={{ uri: photo }} style={styles.thumb} />
         ) : (
           <View style={[styles.thumb, styles.thumbFallback]}>
-            <Text style={styles.thumbLetter}>{listing.cropName.trim().charAt(0).toUpperCase()}</Text>
+            {fresh
+              ? <Text style={styles.thumbEmoji}>{fresh.emoji}</Text>
+              : <Text style={styles.thumbLetter}>{listing.cropName.trim().charAt(0).toUpperCase()}</Text>}
           </View>
         )}
 
         <View style={styles.info}>
           <View style={styles.nameRow}>
-            <Text style={styles.crop} numberOfLines={1}>{listing.cropName}</Text>
+            <Text style={styles.crop} numberOfLines={1}>{name}</Text>
             {listing.organic ? <IconLeaf size={13} stroke={colors.sage} /> : null}
           </View>
-          <Text style={styles.sub} numberOfLines={1}>
-            {listing.cropVariety ?? listing.location} · {gradeLabel(listing.qualityGrade)}
-          </Text>
+          {/* A farm's grade is what the farm says of its own lot. CropBid does
+              not grade what it sells, so a Fresh item carries none. */}
+          {fresh ? (
+            also ? <Text style={styles.sub} numberOfLines={1}>{also}</Text> : null
+          ) : (
+            <Text style={styles.sub} numberOfLines={1}>
+              {listing.cropVariety ?? listing.location} · Grade {listing.qualityGrade}
+            </Text>
+          )}
           <Text style={styles.perKg}>
-            {money(perKg, listing.currency)}
-            <Text style={styles.perKgUnit}>/kg</Text>
+            {exactMoney(perKg, listing.currency)}
+            <Text style={styles.perKgUnit}>/{t(soldBy('KG', fresh))}</Text>
           </Text>
         </View>
       </PressScale>
@@ -159,7 +172,7 @@ function Row({
               // Stepped by the crop's BASE pack, which is the first rung of
               // the ladder. A shopper who tapped 5 kg can then come down in
               // 1 kg steps rather than being locked to multiples of five.
-              pack={{ label: variants[0].label, kg: variants[0].kg, units: variants[0].units }}
+              pack={{ label: variants[0].label, kg: variants[0].kg, units: variants[0].units, liquid: fresh?.liquid }}
               max={listing.remainingQuantity}
               size="sm"
               onEmpty={() => cart.remove(listing.id)}
@@ -193,7 +206,7 @@ function Row({
           {variants.map((v) => (
             <View key={v.label} style={[styles.chipSlot, styles.chip, styles.chipFlat]}>
               <Text style={styles.chipSize}>{v.label}</Text>
-              <Text style={styles.chipPrice}>{money(v.price, listing.currency)}</Text>
+              <Text style={styles.chipPrice}>{exactMoney(v.price, listing.currency)}</Text>
             </View>
           ))}
         </View>
@@ -214,14 +227,9 @@ function SkuChip({
   return (
     <PressScale onPress={onPress} scaleTo={0.94} style={styles.chipSlot} cardStyle={styles.chip}>
       <Text style={styles.chipSize}>{variant.label}</Text>
-      <Text style={styles.chipPrice}>{money(variant.price, currency)}</Text>
+      <Text style={styles.chipPrice}>{exactMoney(variant.price, currency)}</Text>
     </PressScale>
   );
-}
-
-/** "Grade A". Spelled out, because a bare "A" beside a variety reads as part of the name. */
-function gradeLabel(grade: string): string {
-  return `Grade ${grade}`;
 }
 
 const styles = StyleSheet.create({
@@ -240,6 +248,7 @@ const styles = StyleSheet.create({
 
   thumb: { width: 62, height: 62, borderRadius: radius.md, backgroundColor: design.paper2 },
   thumbFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: design.mint },
+  thumbEmoji: { fontSize: 32 },
   thumbLetter: { fontFamily: font.sansBold, fontSize: 24, color: colors.sage },
 
   info: { flex: 1, justifyContent: 'center' },

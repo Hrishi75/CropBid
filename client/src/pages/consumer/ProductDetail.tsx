@@ -26,7 +26,7 @@
 
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, Navigate } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -94,6 +94,9 @@ export function ProductDetail() {
   }
 
   if (!listing) return null;
+  // CropBid's own Fresh items are sold from the list on the homepage, not from
+  // a page each: this one is about a seller, a grade and a lot.
+  if (listing.fresh) return <Navigate to="/" replace />;
 
   // Retail is priced and stocked in kilograms. The lot's own unit is a
   // wholesale detail and never reaches this page.

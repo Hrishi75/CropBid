@@ -7,7 +7,8 @@
 //
 //   GET /api/browse              → Filtered, paginated browse
 //   GET /api/browse/filters      → Available filter options
-//   GET /api/browse/cities       → Cities with live retail stock
+//   GET /api/browse/cities       → Cities we deliver to homes in
+//   GET /api/browse/fresh        → CropBid's own list for a city
 //   GET /api/browse/smart-match  → Scored recommendations
 // =============================================================================
 
@@ -23,6 +24,8 @@ router.get('/cities', browseController.getRetailCities);
 // The storefront's own rules (minimum order value). Public: a guest filling a
 // basket has to be told the floor before they try to pay.
 router.get('/retail-rules', browseController.getRetailRules);
+// What CropBid itself sells, ordered by midnight and delivered by morning.
+router.get('/fresh', browseController.getFresh);
 // Shop-first retail: the city's shops, then one shop's whole shelf. Public —
 // a shopper browses before they ever sign in, and the signup gate is at the
 // cart, not the window.

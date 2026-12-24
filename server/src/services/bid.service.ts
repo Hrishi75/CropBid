@@ -119,6 +119,9 @@ export async function placeBid(buyerId: string, input: PlaceBidInput) {
     throw new ApiError(400, `Cannot bid on a ${listing.status.toLowerCase()} listing`);
   }
 
+  // Rule: CropBid's own Fresh items are for homes, at a fixed price
+  if (listing.freshKey) throw new ApiError(400, 'This is sold to homes at a fixed price and does not take bids');
+
   // Rule: Can't bid on your own listing
   if (listing.farmer.userId === buyerId) {
     throw new ApiError(400, 'You cannot bid on your own listing');

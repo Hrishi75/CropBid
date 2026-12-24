@@ -21,6 +21,7 @@
 // =============================================================================
 
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams, Link } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button } from '../../components/ui/Button';
@@ -28,12 +29,15 @@ import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ArrowIcon } from '../../components/ui/Brand';
 import { useAuth } from '../../context/AuthContext';
-import { formatCurrency } from '../../utils/currency';
+import { formatExact as formatCurrency } from '../../utils/currency';
 import { cropImageFor } from '../../utils/cropImages';
 import { formatWeight, pricePerKg, toKg } from '../../utils/units';
 import { sellerDisplayName } from '../../utils/partner';
 import { laneMeta } from '../../utils/delivery';
-import { ORDER_STAGE } from './orderStage';
+import { cropNames, soldBy } from '../../utils/fresh';
+import { deliveryMorning, formatDeliveryDay } from '../../utils/freshWindow';
+import { cropbidWhatsAppHref } from '../../content/support';
+import { ORDER_STAGE, freshDueOn } from './orderStage';
 import api from '../../lib/axios';
 import { openCheckout } from '../../lib/razorpay';
 import toast from 'react-hot-toast';
@@ -59,6 +63,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function OrderDetail() {
+  const { i18n } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [order, setOrder] = useState<Transaction | null>(null);
@@ -111,7 +116,9 @@ export function OrderDetail() {
           try {
             await api.post('/payments/verify', resp);
             await refresh();
-            toast.success('Paid — your order is on its way');
+            toast.success(order.listing?.fresh
+              ? `Paid. Your Fresh order arrives ${formatDeliveryDay(deliveryMorning(new Date()), i18n.language)}, in the morning.`
+              : 'Paid. Your order is placed.');
           } catch (err: any) {
             toast.error(err.response?.data?.message || 'Payment verification failed');
           } finally {
@@ -147,8 +154,8 @@ export function OrderDetail() {
   async function handleConfirm() {
     setConfirming(true);
     try {
-      const { data } = await api.patch(`/transactions/${id}/delivery`, { status: 'CONFIRMED' });
-      setOrder(data);
+      await api.patch(`/transactions/${id}/delivery`, { status: 'CONFIRMED' });
+      await refresh();
       toast.success('Thanks for confirming');
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Could not confirm the delivery');
@@ -181,7 +188,11 @@ export function OrderDetail() {
   // before shop orders existed are paid for on their own, as they always were.
   const shopOrder = order.retailOrder ?? null;
   const payAmount = shopOrder ? shopOrder.totalAmount : order.totalAmount;
-  const stage = ORDER_STAGE(order);
+  // CropBid's own item: CropBid is the seller, so there is nobody else to name.
+  const fresh = order.listing?.fresh ?? null;
+  const dueOn = freshDueOn(order, i18n.language);
+  const itemName = order.listing ? cropNames(order.listing, i18n.language).name : null;
+  const stage = ORDER_STAGE(order, dueOn);
   // Orders come back in the lot's unit. The shopper bought kilograms, so that
   // is what the receipt shows, price included.
   const orderedKg = order.listing?.unit ? toKg(order.bid?.quantity ?? 0, order.listing.unit) : null;
@@ -226,15 +237,15 @@ export function OrderDetail() {
         <div style={{ width: 72, height: 72, borderRadius: 8, overflow: 'hidden', background: 'var(--cb-paper-2)', flexShrink: 0 }}>
           {image
             ? <img src={image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 30 }}>🌾</div>}
+            : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 30 }}>{fresh?.emoji ?? '🌾'}</div>}
         </div>
         <div style={{ flex: 1 }}>
           <h1 className="cb-h3" style={{ fontSize: 20 }}>
-            {order.listing?.cropName}
+            {itemName}
             {order.listing?.cropVariety && <span className="cb-italic" style={{ marginLeft: 8 }}>· {order.listing.cropVariety}</span>}
           </h1>
           <div className="cb-small" style={{ marginTop: 2 }}>
-            {orderedKg != null ? formatWeight(orderedKg) : ''} · {formatCurrency(order.totalAmount, order.currency)}
+            {orderedKg != null ? formatWeight(orderedKg, fresh?.liquid) : ''} · {formatCurrency(order.totalAmount, order.currency)}
           </div>
           <div className="cb-tiny" style={{ color: stage.color, marginTop: 4 }}>● {stage.label}</div>
         </div>
@@ -275,7 +286,9 @@ export function OrderDetail() {
                       : '. '}
                   </>
                 )}
-                CropBid holds your money until you confirm the order arrived.
+                {fresh
+                  ? 'Paid before midnight, it arrives tomorrow morning.'
+                  : 'CropBid holds your money until you confirm the order arrived.'}
               </p>
               <Button size="lg" style={{ width: '100%' }} loading={paying} onClick={handlePay}>
                 Pay {formatCurrency(payAmount, order.currency)}
@@ -286,7 +299,9 @@ export function OrderDetail() {
             <>
               <div className="cb-eyebrow" style={{ marginBottom: 6 }}>Did it arrive?</div>
               <p className="cb-small" style={{ color: 'var(--cb-ink-3)', marginBottom: 14 }}>
-                Confirming tells CropBid the seller can be paid for this item. Only do this once you have the goods.
+                {fresh
+                  ? 'Confirm once you have it.'
+                  : 'Confirming tells CropBid the seller can be paid for this item. Only do this once you have the goods.'}
               </p>
               <Button size="lg" style={{ width: '100%' }} loading={confirming} onClick={handleConfirm}>
                 Yes, it arrived
@@ -302,7 +317,7 @@ export function OrderDetail() {
           <div style={{ flex: 1, minWidth: 220 }}>
             <div style={{ fontWeight: 500 }}>Changed your mind?</div>
             <div className="cb-tiny" style={{ color: 'var(--cb-ink-3)', marginTop: 2 }}>
-              You can cancel until {seller ?? 'the shop'} marks it on the way.
+              You can cancel until {fresh ? 'it is' : `${seller ?? 'the shop'} marks it`} on the way.
             </div>
           </div>
           <Button variant="ghost" onClick={() => setAskCancel(true)}>Cancel order</Button>
@@ -314,7 +329,7 @@ export function OrderDetail() {
         title="Cancel this order?"
         message={itemsInOrder > 1
           ? `This cancels all ${itemsInOrder} items from ${seller ?? 'this shop'}, not just this one: they are one delivery.${order.paymentStatus === 'ESCROW' ? ' You have paid, so the money comes back to you by hand over a few working days.' : ''}`
-          : `${seller ?? 'The shop'} will be told, and the stock goes back on their shelf.${order.paymentStatus === 'ESCROW' ? ' You have paid, so the money comes back to you by hand over a few working days.' : ''}`}
+          : `${fresh ? 'We take it off the morning round.' : `${seller ?? 'The shop'} will be told, and the stock goes back on their shelf.`}${order.paymentStatus === 'ESCROW' ? ' You have paid, so the money comes back to you by hand over a few working days.' : ''}`}
         confirmLabel="Yes, cancel it"
         cancelLabel="Keep it"
         loading={cancelling}
@@ -347,9 +362,9 @@ export function OrderDetail() {
       <div className="cn-pair" style={{ marginTop: 16 }}>
         <div className="cb-card">
           <div className="cb-eyebrow" style={{ marginBottom: 10 }}>Summary</div>
-          <Row label="Item" value={order.listing?.cropName} />
-          <Row label="Quantity" value={orderedKg != null ? formatWeight(orderedKg) : '—'} />
-          <Row label="Price" value={<span className="cb-mono">{perKg != null ? `${formatCurrency(perKg, order.currency)}/kg` : '—'}</span>} />
+          <Row label="Item" value={itemName} />
+          <Row label="Quantity" value={orderedKg != null ? formatWeight(orderedKg, fresh?.liquid) : '—'} />
+          <Row label="Price" value={<span className="cb-mono">{perKg != null ? `${formatCurrency(perKg, order.currency)}/${soldBy(fresh)}` : '—'}</span>} />
           {shopOrder ? (
             <div style={{ paddingTop: 10, marginTop: 6, borderTop: '1px solid var(--cb-line)' }}>
               <Row label="This item" value={<span className="cb-mono">{formatCurrency(order.totalAmount, order.currency)}</span>} />
@@ -389,12 +404,28 @@ export function OrderDetail() {
           <div className="cb-eyebrow" style={{ marginBottom: 10 }}>Delivery</div>
           {order.bid?.deliveryAddress && <Row label="To" value={order.bid.deliveryAddress} />}
           {order.bid?.contactPhone && <Row label="Phone" value={order.bid.contactPhone} />}
-          <Row label="From" value={`${order.listing?.location ?? ''}${order.listing?.state ? `, ${order.listing.state}` : ''}`} />
+          {!fresh && <Row label="From" value={`${order.listing?.location ?? ''}${order.listing?.state ? `, ${order.listing.state}` : ''}`} />}
           {/* "Grown by" is right for a farm and wrong for a shop, which did not
               grow anything. The label follows the seller, and the name is the
               shop's trading one so it matches the shelf the order came off. */}
-          {seller && <Row label={sellerType === 'LOCAL_SHOP' ? 'Sold by' : 'Grown by'} value={seller} />}
-          <Row label="Delivery" value={<span style={{ color: lane.color }}>{lane.promise}</span>} />
+          {seller && <Row label={fresh || sellerType !== 'FARMER' ? 'Sold by' : 'Grown by'} value={seller} />}
+          {/* A lane's promise is read from the day an order is paid for, so a
+              Fresh order names that morning, and nothing once it has passed. */}
+          {fresh
+            ? dueOn && !cancelled && <Row label="Delivery" value={`${dueOn}, in the morning`} />
+            : <Row label="Delivery" value={<span style={{ color: lane.color }}>{lane.promise}</span>} />}
+          {/* CropBid sold it, so CropBid is who to tell. */}
+          {fresh && shopOrder && !awaitingPayment && !cancelled && (
+            <a
+              className="cb-small"
+              style={{ display: 'inline-block', marginTop: 10, color: 'var(--cb-forest)', fontWeight: 600 }}
+              href={cropbidWhatsAppHref(`Hi CropBid, about order ${shopOrder.id.slice(-6).toUpperCase()}: `)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Something not right? WhatsApp CropBid
+            </a>
+          )}
         </div>
       </div>
     </DashboardLayout>

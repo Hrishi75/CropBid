@@ -1,38 +1,26 @@
-// Storefront Home — the Home tab for ALL THREE roles (farmer, buyer,
-// consumer) AND the signed-out guest landing: an exact mobile mirror of the WEB
-// homepage (client/src/pages/LandingPage.tsx): forest price ticker, cream
-// header with wordmark + rotating-hint search + category chips, the mandi-photo
-// hero banner, promo trio, category tiles, then EVERY live listing below in the
-// same rails, a how-it-works strip, and the sell CTA.
+// Storefront Home: the Home tab for every role, and the signed-out landing. It
+// is two different screens in one frame (ticker, logo row, sticky search).
 //
-// EVERY CARD HERE IS A REAL LOT. It did not used to be: the shared static
-// catalog filled each rail with invented lots so the market "always rendered
-// with prices", and a live listing merely replaced the demo card for its crop.
-// The demo cards carried a village, a grade and a quantity in the same card
-// shape as a real listing, and shoppers read them as farmers' listings —
-// because that is exactly what they looked like. They are gone. What the rails
-// hold now is what the API returned, and nothing else.
+// A HOUSEHOLD (a shopper or a guest) picks a city and gets two lanes:
 //
-// AND THE SHELF IS LOCAL FOR SHOPPERS. A household pack cannot be trucked
-// across a state, so a consumer or guest sees direct-sale lots in ONE city and
-// picks that city first — same rule as the web shelf. Farmers and buyers deal
-// in lots that move by the tonne, so their market stays national.
+//   Fresh        CropBid's own list of vegetables, fruit and dairy, ordered by
+//                midnight and delivered in the morning (components/FreshLane).
+//                First, and what the app opens on.
+//   Local shops  a card per shop, not per crop: the same tomato costing two
+//                prices in two shops is the point (CLAUDE.md §3).
 //
-// Each crop gets ONE card: when several farmers sell the same crop, their lots
-// collapse into a grouped card ("N FARMERS", cheapest price first) that opens
-// the CropSellers comparison screen — farmer names, trust, grade, and price
-// side by side.
-// Home is market-only — tapping a live lot opens ListingDetail, whose action
-// is role-gated there (consumer buy bar / buyer bid form / farmer read-only);
-// bidding never happens on this page. Selling is farmer-only: farmers get a
-// "List your harvest" CTA, everyone else is told to register as a farmer.
-// Guests (no session) browse everything freely — the avatar becomes a "Log in"
-// pill and the sell CTA routes them to Signup; the actual buy/bid gate lives
-// on ListingDetail.
+// A TRADER (a farmer or a business buyer) gets the open market, nationwide:
+// the mandi-photo banner, category tiles, and every live lot in rails, one card
+// per CROP. When several farmers sell a crop their lots collapse into one card
+// that opens the CropSellers comparison. Tapping a lot opens ListingDetail,
+// where the action is gated by role; nothing is bid on from here.
+//
+// EVERY CARD HERE IS REALLY ON SALE. The rails used to be padded with invented
+// lots so the market always looked full, in the same card shape as a real one.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
+  AppState,
   Easing,
   Image,
   Pressable,
@@ -56,31 +44,37 @@ import { NearbyFilter, type Reach } from '../components/NearbyFilter';
 import { buysSmall } from '../lib/smallBuyer';
 import { FreshBanner } from '../components/FreshBanner';
 import { ShopCard } from '../components/ShopCard';
-import { DeliveryList } from '../components/DeliveryList';
+import { CityGate } from '../components/CityGate';
+import { FreshLane, laneCategories } from '../components/FreshLane';
 import { DemandTeaser } from '../components/DemandTeaser';
 import { NotificationBell } from '../components/NotificationBell';
 import { LoginSheet, type LoginSheetItem } from '../components/LoginSheet';
-import { forgetShopAdd, takeShopAdd } from '../lib/resumeAfterLogin';
+import {
+  forgetShopAdd, lastGuestCity, rememberGuestCity, rememberShopAdd, takeShopAdd, type PendingShopAdd,
+} from '../lib/resumeAfterLogin';
 import { cropEmojiFor, cropImageFor, listingImage } from '../utils/cropImages';
 import { Wordmark } from '../components/marks';
 import { Appear, FadeInImage, PressScale, Pulse, glide } from '../components/motion';
 import { colors, design, font } from '../theme';
-import { browse, retailCities, retailShops, updateLocation } from '../api/endpoints';
+import { browse, freshShelf, retailCities, retailShops, updateLocation } from '../api/endpoints';
 import api, { errorMessage, mediaUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { sellerWords } from '../lib/sellerType';
-import { useCart, type CartPack } from '../context/CartContext';
+import { CROPBID_CONTACT_DISPLAY } from '../lib/support';
+import { useCart } from '../context/CartContext';
 import { CartBar } from '../components/CartBar';
-import { QuantityStepper } from '../components/QuantityStepper';
-import type { Listing, RetailShop, Unit } from '../api/types';
-import { money, unitLabel } from '../lib/format';
+import type { Listing, RetailCity, RetailShop } from '../api/types';
+import { exactMoney, money, unitLabel } from '../lib/format';
+import { cropNames } from '../lib/fresh';
 import { useRatesTitleKey } from '../lib/ratesDate';
-import {
-  CATEGORY_TILES, CHIPS, RAILS, TICKER,
-  packVariants, railFor, shopPack, type RailId, type ShopPack,
-} from '../lib/catalog';
+import { CATEGORY_TILES, CHIPS, RAILS, TICKER, railFor, type PackVariant, type RailId } from '../lib/catalog';
 
-const SEARCH_HINTS = ['tomato', 'fresh mango', 'wheat', 'onion', 'dal', 'turmeric'];
+const MARKET_HINTS = ['tomato', 'fresh mango', 'wheat', 'onion', 'dal', 'turmeric'];
+const SHOPPING_HINTS = ['tomato', 'milk', 'banana', 'onion', 'paneer', 'coriander'];
+
+// Prices and the day's list change while the app sits in the background, so
+// coming back to it after this long fetches again.
+const STALE_MS = 10 * 60_000;
 
 // ---------------------------------------------------------------------------
 // Live mandi rates — /rates/board (Govt Agmarknet, public, daily)
@@ -115,19 +109,8 @@ function useLiveRates(): RatesBoardData | null {
   return board;
 }
 
-// One card on the storefront — a live API listing, a whole crop when several
-// farmers sell it (one card, "N FARMERS", cheapest price), or a static demo
-// lot from the shared catalog, normalised to what the card renders.
-// What a household pack is priced from. Held separately from the card's own
-// headline numbers because the two can come from different lots: the bulk lane
-// quotes the cheapest lot of all, the pack quotes the cheapest buyable one.
-interface ShopBasis {
-  unit: string;
-  floor: number;
-  ceiling: number;
-  retail: number | null;
-}
-
+// One card on the market: a live lot, or a whole crop when several farmers sell
+// it (one card, cheapest price), normalised to what the card renders.
 interface CardVM {
   key: string;
   listing?: Listing;
@@ -139,20 +122,9 @@ interface CardVM {
   cat: RailId;
   name: string;
   variety: string | null;
-  emoji: string | null;
   image: string | null;
   unit: string;
   price: number;
-  anchor: number;
-  floor: number;          // ₹/unit farmgate floor — the bulk lane's headline
-  retail: number | null;  // ₹/unit the farmer set for direct sale, if they did
-  // The lot the household pack is priced off — the cheapest one a shopper can
-  // actually buy, which on a grouped card need not be the cheapest lot overall.
-  // null when nothing here is open for direct sale, so the card keeps its
-  // wholesale framing instead of offering an ADD that dead-ends on the next
-  // screen.
-  shop: ShopBasis | null;
-  pack: ShopPack | null;  // household pack — set only when the viewer is shopping
   qty: number;
   location: string;
   state: string;
@@ -162,13 +134,6 @@ interface CardVM {
   low: boolean;
 }
 
-// A lot is on the shelf only if the farmer opened it for direct sale AND put a
-// price on it; anything else is a bidding lot.
-const shopBasis = (l: Listing): ShopBasis | null =>
-  l.directSaleEnabled && l.retailPricePerUnit != null
-    ? { unit: l.unit, floor: l.pricePerUnitMin, ceiling: l.pricePerUnitMax, retail: l.retailPricePerUnit }
-    : null;
-
 function fromListing(l: Listing): CardVM {
   return {
     key: l.id,
@@ -177,15 +142,9 @@ function fromListing(l: Listing): CardVM {
     cat: railFor(l.cropName),
     name: l.cropName,
     variety: l.cropVariety,
-    emoji: null,
     image: l.images?.[0] ?? cropImageFor(l.cropName),
     unit: l.unit,
     price: l.retailPricePerUnit ?? l.pricePerUnitMin,
-    anchor: l.pricePerUnitMax,
-    floor: l.pricePerUnitMin,
-    retail: l.retailPricePerUnit ?? null,
-    shop: shopBasis(l),
-    pack: null,
     qty: l.remainingQuantity,
     location: l.location,
     state: l.state,
@@ -203,12 +162,11 @@ function fromListing(l: Listing): CardVM {
 // meta line says how many sellers there are and where. Lots of one crop can
 // be listed in different units, so "cheapest" compares ₹ per kg.
 //
-// When the lots disagree on a unit the card needs one of its own: kilograms
-// for a household, quintals for anyone trading lots, because "12,400 kg" and
-// "₹17/kg" are not how a processor reads a wholesale onion lot.
+// When the lots disagree on a unit the card needs one of its own, and it is the
+// quintal: "12,400 kg" and "₹17/kg" are not how a processor reads an onion lot.
 const KG_PER_UNIT: Record<string, number> = { KG: 1, QUINTAL: 100, TONNE: 1000 };
 
-function fromGroup(group: Listing[], mixedUnit: 'KG' | 'QUINTAL' = 'KG'): CardVM {
+function fromGroup(group: Listing[]): CardVM {
   const perKg = (l: Listing) =>
     (l.retailPricePerUnit ?? l.pricePerUnitMin) / (KG_PER_UNIT[l.unit] ?? 1);
   // Cheapest first, but only among lots in rupees (or the group's one currency
@@ -219,55 +177,43 @@ function fromGroup(group: Listing[], mixedUnit: 'KG' | 'QUINTAL' = 'KG'): CardVM
     (a.currency === home ? 0 : 1) - (b.currency === home ? 0 : 1) || perKg(a) - perKg(b));
   const base = fromListing(sorted[0]);
   if (sorted.length === 1) return base;
-  // Stock and price in the shared unit when all lots agree, else per kg.
+  // Stock and price in the shared unit when all lots agree, else per quintal.
   const sameUnit = sorted.every((l) => l.unit === sorted[0].unit);
   // How many of the card's unit one of this lot's units is.
-  const toCommon = (l: Listing) => (sameUnit ? 1 : (KG_PER_UNIT[l.unit] ?? 1) / KG_PER_UNIT[mixedUnit]);
+  const toCommon = (l: Listing) => (sameUnit ? 1 : (KG_PER_UNIT[l.unit] ?? 1) / KG_PER_UNIT.QUINTAL);
   const baseFactor = toCommon(sorted[0]);
   const inStockUnit = (l: Listing, n: number) => n * toCommon(l);
   const qty = Math.round(sorted.reduce((s, l) => s + inStockUnit(l, l.remainingQuantity), 0) * 10) / 10;
   const total = sorted.reduce((s, l) => s + inStockUnit(l, l.quantity), 0);
   const states = [...new Set(sorted.map((l) => l.state))];
-  // The cheapest lot need not be the cheapest one on the shelf — a farmer can
-  // undercut the group and still keep their lot for bidders only. The card
-  // opens CropSellers, where the shopper picks a seller, so price the pack off
-  // the cheapest lot that is genuinely for sale rather than hiding the whole
-  // group behind BID. `sorted` is already cheapest-first.
-  const shop = sorted.map(shopBasis).find((b) => b != null) ?? null;
   return {
     ...base,
     key: `crop-${base.name.trim().toLowerCase()}`,
     group: sorted,
-    shop,
     sellers: sorted.length,
     sellersMeta: states.length === 1
       ? `${sorted.length} sellers · ${states[0]}`
       : `${sorted.length} sellers · ${states.length} states`,
-    unit: sameUnit ? base.unit : mixedUnit,
+    unit: sameUnit ? base.unit : 'QUINTAL',
     price: base.price / baseFactor,
-    anchor: base.anchor / baseFactor,
-    floor: base.floor / baseFactor,
-    retail: base.retail == null ? null : base.retail / baseFactor,
     qty,
     low: total > 0 && qty / total <= 0.25,
   };
 }
 
-function pctOff(price: number, anchor: number): number {
-  if (price >= anchor) return 0;
-  return Math.round((1 - price / anchor) * 100);
-}
-
 export default function StorefrontHomeScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   // Pressing the Home tab while already on Home scrolls back to the top.
   const scrollRef = useRef<ScrollView>(null);
   useScrollToTop(scrollRef);
   const nav = useNavigation<any>();
   const { user, applyUser } = useAuth();
-  const { add, quantityOf, setQuantity, remove, count: cartCount } = useCart();
+  const { add, quantityOf, setQuantity, remove, hydrated, count: cartCount } = useCart();
+  // The whole market for a trader; for a household, the farms' lots in its city.
   const [listings, setListings] = useState<Listing[]>([]);
+  // CropBid's own Fresh items, for a household.
+  const [fresh, setFresh] = useState<Listing[]>([]);
   // How many lots the server holds for this view, which a page of them is not:
   // the market loads one page, and its length was being shown as the count.
   const [total, setTotal] = useState<number | null>(null);
@@ -280,11 +226,12 @@ export default function StorefrontHomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<RailId | null>(null);
-  const [cities, setCities] = useState<Array<{ city: string; state: string }>>([]);
+  const [cities, setCities] = useState<RetailCity[]>([]);
   // A guest has no account to hold a city on, so theirs lives here for the
-  // session. A signed-in shopper's comes off User.location, which the checkout
+  // session (and in lib/resumeAfterLogin, so that signing up does not ask for
+  // it again). A signed-in shopper's comes off User.location, which the checkout
   // reads as the delivery default.
-  const [guestCity, setGuestCity] = useState('');
+  const [guestCity, setGuestCity] = useState(lastGuestCity);
   const [citiesLoaded, setCitiesLoaded] = useState(false);
   // A failed fetch is not "nobody is selling": the gate says it could not
   // load and offers a retry. Bumping citiesTry refetches.
@@ -297,15 +244,18 @@ export default function StorefrontHomeScreen() {
   // `open` so the card keeps its content while it slides away.
   const [askItem, setAskItem] = useState<LoginSheetItem | null>(null);
   const [askOpen, setAskOpen] = useState(false);
-  // WHICH HALF OF THE SHELF. Local shops hold stock a few streets away and send
-  // it round today; Fresh is the farm side, bought at tomorrow's mandi and
-  // delivered next morning. Two genuinely different supply lines, so the
-  // shopper picks one rather than discovering which they got per card.
+  // A Fresh item a guest tapped, to add once the list has arrived.
+  const [toAdd, setToAdd] = useState<PendingShopAdd | null>(null);
+  // WHICH HALF OF THE SHELF. Fresh is ordered by midnight and delivered next
+  // morning; local shops hold stock a few streets away and send it round today.
+  // Two different promises, so the shopper picks one rather than discovering
+  // which they got per card.
   //
-  // Shops first, because that is what a household reaches for on a weekday, and
-  // because the shop is the unit this storefront is built around (CLAUDE.md §3).
-  const [lane, setLane] = useState<'shops' | 'fresh'>('shops');
+  // Fresh first (the user's call, 2026-12-24): it is CropBid's own list, so it
+  // has something on it before the first shop has joined.
+  const [lane, setLane] = useState<'fresh' | 'shops'>('fresh');
   const [shops, setShops] = useState<RetailShop[]>([]);
+  const [shopsState, setShopsState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const board = useLiveRates();
 
   const role = user?.role;
@@ -330,12 +280,10 @@ export default function StorefrontHomeScreen() {
   const isSmall = buysSmall(user);
   const buyerCity = isSmall ? user?.location?.trim() ?? '' : '';
   const isConsumer = role === 'CONSUMER';
-  // Consumers and guests shop by the pack; buyers and farmers work in lots, so
-  // they keep the wholesale ₹/quintal framing.
+  // Consumers and guests get the household lanes; everyone else the market.
   const shopping = role !== 'BUYER' && !isFarmer && role !== 'ADMIN';
   // Card action mirrors what ListingDetail offers each role.
-  const actionLabel = isRestaurant ? 'VIEW' : role === 'BUYER' ? 'BID' : isFarmer ? 'VIEW' : 'ADD';
-  const liveWord = role === 'CONSUMER' ? 'FARM DIRECT' : 'LIVE LOT';
+  const actionLabel = isBuyer && !isRestaurant ? 'BID' : 'VIEW';
   // Whoever is being sold a pack is also being promised a delivery, so the
   // shelf they see has to be one they can actually be delivered from.
   const city = shopping ? (user ? (user.location?.trim() ?? '') : guestCity) : '';
@@ -350,9 +298,10 @@ export default function StorefrontHomeScreen() {
   const cityDropped = city !== '' && citiesLoaded && cities.length > 0 && !servedCity;
   const needsCity = shopping && (city === '' || changingCity || cityDropped);
 
-  // A guest who tapped ADD on a shop's page and then logged in goes back to
-  // that shop, which adds the item. Only into the city they now shop in: an
-  // account saved in another city would be refused the order anyway.
+  // Finishing what a guest started before logging in (lib/resumeAfterLogin): an
+  // ADD on a shop's page reopens that shop, which adds the item; an ADD on
+  // Fresh is added here once the list is in. Only into the city they now shop
+  // in: an account saved in another city would be refused the order anyway.
   useEffect(() => {
     if (!user) return;
     // A login into an account that cannot shop (a seller, a buyer) ends it: it
@@ -361,8 +310,19 @@ export default function StorefrontHomeScreen() {
     if (!citiesLoaded || needsCity) return;
     const pending = takeShopAdd();
     if (!pending || pending.city.toLowerCase() !== city.toLowerCase()) return;
-    nav.navigate('Shop', { id: pending.shopId, city: pending.city, addListingId: pending.listingId });
+    if (pending.shopId) nav.navigate('Shop', { id: pending.shopId, city: pending.city, addListingId: pending.listingId });
+    else setToAdd(pending);
   }, [user, citiesLoaded, needsCity, city, nav]);
+
+  useEffect(() => {
+    // Not before the saved basket is read back: until then quantityOf says 0
+    // for something already in it, and this would replace the saved amount.
+    if (!toAdd || !loaded || !hydrated) return;
+    setToAdd(null);
+    const l = [...fresh, ...listings].find((x) => x.id === toAdd.listingId);
+    if (!l || !toAdd.units || toAdd.units > l.remainingQuantity || quantityOf(l.id) > 0) return;
+    add(l, toAdd.units);
+  }, [toAdd, loaded, hydrated, fresh, listings, quantityOf, add]);
 
   // Which cities can be served at all — needed before any produce is fetched
   // for a shopper, and again whenever they want to change city.
@@ -395,17 +355,21 @@ export default function StorefrontHomeScreen() {
     return () => { on = false; };
   }, [isSmall, buyerCity, user?.farmerProfile?.state]);
 
+  const loadedAt = useRef(0);
   const load = useCallback(async () => {
-    // No city means no shelf to fetch — the picker is showing instead.
-    if (needsCity) { setLoaded(true); return; }
+    // No city means no shelf to fetch: the picker is showing instead. Not
+    // "loaded", or the city picked next would open on an empty list, and an item
+    // a guest tapped would be looked for in it and dropped.
+    if (needsCity) { setLoaded(false); return; }
+    loadedAt.current = Date.now();
     try {
-      // Shoppers only see lots opened for direct retail, in their own city;
-      // farmers and buyers see the whole open market, nationwide.
+      // Households only see what can reach them, in their own city; farmers and
+      // buyers see the whole open market, nationwide.
       // A trader gets the largest page the server gives (50), and an exporter
       // has their filters applied there, across the whole market.
-      const data = await browse(
-        shopping
-          ? { directSale: true, location: city }
+      const [data, freshItems] = await Promise.all([
+        browse(shopping
+          ? { directSale: true, location: city, excludeFresh: true, limit: 50 }
           : {
               limit: 50,
               // A seller on its buying side never sees its own lots: it cannot
@@ -420,16 +384,21 @@ export default function StorefrontHomeScreen() {
                     minQuintals: exportFilter.minQuintals || undefined,
                   }
                 : {}),
-            },
-      );
+            }),
+        shopping ? freshShelf(city) : [],
+      ]);
       glide();
       const all = data.listings ?? [];
-      setListings(all);
+      // A shop's stock is on its own page, in the other lane. On the Fresh list
+      // too, the same tomato would be promised both today and tomorrow.
+      setListings(shopping ? all.filter((l) => l.farmer?.sellerType !== 'LOCAL_SHOP') : all);
+      setFresh(freshItems);
       setTotal(data.pagination?.total ?? all.length);
       setError(null);
     } catch (e) {
       setError(errorMessage(e, 'Could not reach the market. Pull down to try again.'));
       setListings([]);
+      setFresh([]);
     } finally {
       setLoaded(true);
     }
@@ -450,10 +419,12 @@ export default function StorefrontHomeScreen() {
     if (!shopping || needsCity) { setShops([]); return; }
     try {
       setShops(await retailShops(city));
+      setShopsState('ready');
     } catch {
-      // Silent: the Fresh lane and the rest of the screen still work, and the
-      // lane's own empty state covers it.
+      // Said on the lane itself, because "opening soon" over a failed fetch
+      // would be a claim about shops nobody asked about.
       setShops([]);
+      setShopsState('failed');
     }
   }, [shopping, city, needsCity]);
 
@@ -463,9 +434,19 @@ export default function StorefrontHomeScreen() {
     load();
   }, [load]);
 
+  // Today's list is not yesterday's: a phone keeps the app in memory for days.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || Date.now() - loadedAt.current < STALE_MS) return;
+      void load();
+      void loadShops();
+    });
+    return () => sub.remove();
+  }, [load, loadShops]);
+
   const chooseCity = useCallback(async (next: string) => {
     setChangingCity(false);
-    if (!user) { setGuestCity(next); return; }
+    if (!user) { setGuestCity(next); rememberGuestCity(next); return; }
     setSavingCity(next);
     try {
       applyUser(await updateLocation(next));
@@ -475,6 +456,16 @@ export default function StorefrontHomeScreen() {
       setSavingCity('');
     }
   }, [user, applyUser]);
+
+  // A new account starts in the city it picked as a guest, rather than being
+  // asked again a minute later. Forgotten first, so a failed save asks.
+  const noCityYet = isConsumer && !user?.location?.trim();
+  useEffect(() => {
+    const picked = lastGuestCity();
+    if (!noCityYet || !picked) return;
+    rememberGuestCity('');
+    void chooseCity(picked);
+  }, [noCityYet, chooseCity]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -490,91 +481,39 @@ export default function StorefrontHomeScreen() {
     [shops],
   );
 
-  // One card per CROP, not per lot: when several farmers sell the same crop
-  // their lots collapse into a grouped card that opens the CropSellers
-  // comparison screen. Nothing is added underneath — an empty market renders
-  // empty, and says so.
+  // One card per CROP, not per lot, for a trader: when several farmers sell the
+  // same crop their lots collapse into a grouped card that opens the CropSellers
+  // comparison. Nothing is added underneath: an empty market renders empty.
   const items = useMemo<CardVM[]>(() => {
+    if (shopping) return [];
     const byCrop = new Map<string, Listing[]>();
-    // FRESH IS THE FARM SIDE. A local shop's stock is reachable through its own
-    // shop page in the other lane, so leaving it in the rails as well would put
-    // the same tomato on the screen twice under two different framings, one
-    // promising today and the other promising tomorrow morning.
-    //
-    // Only for shoppers: a farmer or a buyer is looking at the whole open
-    // market on purpose, and there are no lanes in that view.
-    const source = shopping
-      ? listings.filter((l) => l.farmer?.sellerType !== 'LOCAL_SHOP')
-      : listings;
-    for (const l of source) {
+    for (const l of listings) {
       const key = l.cropName.trim().toLowerCase();
       const group = byCrop.get(key);
       if (group) group.push(l);
       else byCrop.set(key, [l]);
     }
-    const all = [...byCrop.values()].map((g) => fromGroup(g, shopping ? 'KG' : 'QUINTAL'));
-    if (!shopping) return all;
-    // Price the household pack off whichever number the lot actually carries —
-    // the farmer's own retail price, or the floor plus the shelf margin. A lot
-    // that isn't open for direct sale gets no pack: ListingDetail would only
-    // offer it by the quintal, so the card says so too.
-    return all.map((vm) => ({
-      ...vm,
-      pack: vm.shop ? shopPack({ crop: vm.name, cat: vm.cat, ...vm.shop }) : null,
-    }));
+    return [...byCrop.values()].map(fromGroup);
   }, [listings, shopping]);
 
-  /**
-   * Every farm lot a household can actually be delivered, one row per LOT.
-   *
-   * Not grouped by crop the way the rails are: two farmers selling tomatoes at
-   * different prices are two different things to buy here, and collapsing them
-   * would hide the cheaper one behind whichever card won. The rails group
-   * because they are answering "what does a tomato cost"; this list is the
-   * order form.
-   *
-   * Priced first, because a lot with no retail price is open for bidding rather
-   * than for the shelf.
-   */
-  const deliverable = useMemo(
-    () => listings
-      .filter((l) =>
-        l.farmer?.sellerType !== 'LOCAL_SHOP' &&
-        l.directSaleEnabled &&
-        l.retailPricePerUnit != null &&
-        l.remainingQuantity > 0)
-      .map((listing) => ({
-        listing,
-        variants: packVariants({
-          crop: listing.cropName,
-          cat: railFor(listing.cropName),
-          unit: listing.unit,
-          floor: listing.retailPricePerUnit!,
-          ceiling: listing.retailPricePerUnit!,
-          retail: listing.retailPricePerUnit,
-          stockUnits: listing.remainingQuantity,
-        }),
-      }))
-      // A bulk-only crop (cotton, maize) has no household pack, and a lot can
-      // be too small for even its smallest one. Dropped HERE rather than inside
-      // the row, so the heading's count matches what is underneath it.
-      .filter((r) => r.variants.length > 0),
-    [listings],
-  );
+  // A chip that leads to an empty list is a dead end, so a household and a
+  // buyer are offered only the categories with something in them.
+  const chips = useMemo(() => {
+    const has = shopping ? laneCategories(fresh, listings) : isBuyer ? new Set(items.map((v) => v.cat)) : null;
+    return CHIPS.filter((c) => c.target === null || !has || has.has(c.target));
+  }, [shopping, isBuyer, fresh, listings, items]);
 
-  /** The basket wiring one delivery row gets. Signed-in shoppers only. */
-  const deliveryCart = useCallback(
-    (l: Listing) => ({
-      inCart: quantityOf(l.id),
-      add,
-      setQuantity,
-      remove,
-    }),
+  /** The basket wiring one row of the Fresh lane gets. Signed-in shoppers only. */
+  const rowCart = useCallback(
+    (l: Listing) => ({ inCart: quantityOf(l.id), add, setQuantity, remove }),
     [quantityOf, add, setQuantity, remove],
   );
 
   const q = search.trim().toLowerCase();
   const browsing = q === '' && category === null;
+  const shopsShown = q === ''
+    ? localShops
+    : localShops.filter((sh) => [sh.name, ...sh.crops].some((w) => w.toLowerCase().includes(q)));
   const results = items.filter((v) => {
     if (category && v.cat !== category) return false;
     if (!q) return true;
@@ -583,62 +522,24 @@ export default function StorefrontHomeScreen() {
 
   const openCard = (v: CardVM) => {
     if (v.sellers > 1 && v.group) {
-      // Several farmers sell this crop — open the comparison screen instead
-      // of jumping into one farmer's lot.
-      // `retailIn` carries this shelf's scope across, so the comparison screen
-      // re-fetches the same shelf rather than the whole country. Empty for a
-      // farmer or a buyer, who are looking at the open market on purpose.
-      nav.navigate('CropSellers', { crop: v.name, preview: v.group, retailIn: shopping ? city : undefined });
+      // Several farmers sell this crop: open the comparison screen instead of
+      // jumping into one farmer's lot.
+      nav.navigate('CropSellers', { crop: v.name, preview: v.group });
     } else if (v.listing) {
       nav.navigate('ListingDetail', { id: v.listing.id, preview: v.listing });
     }
   };
 
-  // The basket wiring one card gets — null for anyone who is not a signed-in
-  // shopper, and for a card that fronts several farmers. A grouped card cannot
-  // add anything: which farmer's lot would it be? Those keep their arrow into
-  // the comparison screen, where a seller is picked first.
-  const cartFor = (v: CardVM) => {
-    const l = v.listing;
-    if (!isConsumer || v.sellers > 1 || !l || !l.directSaleEnabled || l.retailPricePerUnit == null) {
-      return undefined;
-    }
-    const pack: CartPack | null = v.pack
-      ? { label: v.pack.label, kg: v.pack.kg, units: v.pack.units }
-      : null;
-    // The opening amount, matching the listing screen: one pack, or — for a
-    // bulk-only crop — one kilo, or the smallest sensible slice of a bigger
-    // denomination.
-    const first = Math.min(pack ? pack.units : l.unit === 'KG' ? 1 : 0.5, l.remainingQuantity);
-    return {
-      inCart: quantityOf(l.id),
-      pack,
-      unit: l.unit,
-      max: l.remainingQuantity,
-      canAdd: first > 0,
-      onAdd: () => add(l, first),
-      onChange: (q: number) => setQuantity(l.id, q),
-      onRemove: () => remove(l.id),
-    };
-  };
-
-  // The ADD a guest gets: the same lots a shopper could add (one seller, open
-  // for direct sale), but it opens the log-in card instead of the basket.
-  const guestAddFor = (v: CardVM) => {
-    const l = v.listing;
-    if (user || !shopping || v.sellers > 1 || !l || !l.directSaleEnabled || l.retailPricePerUnit == null) {
-      return undefined;
-    }
-    return () => askToLogIn({
-      name: v.name,
-      size: v.pack ? v.pack.label : `1 ${unitLabel(l.unit)}`,
-      price: money(v.pack ? v.pack.price : l.retailPricePerUnit!, l.currency),
+  // A guest pressing a size is asked to log in, and what they pressed is
+  // remembered so that logging in adds it.
+  const askToLogIn = (l: Listing, v: PackVariant) => {
+    rememberShopAdd({ shopId: null, city, listingId: l.id, units: v.units });
+    setAskItem({
+      name: cropNames(l, i18n.language).name,
+      size: v.label,
+      price: exactMoney(v.price, l.currency),
       image: listingImage(l),
     });
-  };
-
-  const askToLogIn = (item: LoginSheetItem) => {
-    setAskItem(item);
     setAskOpen(true);
   };
 
@@ -648,21 +549,17 @@ export default function StorefrontHomeScreen() {
   };
 
   const onSell = () => {
-    if (isFarmer) {
-      nav.navigate('CreateListing');
-    } else if (!user) {
+    if (isFarmer) nav.navigate('CreateListing');
+    // Selling is applied for from inside an account (CLAUDE.md §4).
+    else if (user) nav.navigate('Partner');
+    else {
       Alert.alert(
-        'Sell on CropBid',
-        'Create a free farmer account to list your harvest — it goes live to buyers and homes across the country.',
+        t('Sell on CropBid'),
+        t('Create an account first, then apply from the Partner tab.'),
         [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Create account', onPress: () => nav.navigate('Signup') },
+          { text: t('Not now'), style: 'cancel' },
+          { text: t('Create account'), onPress: () => nav.navigate('Signup') },
         ],
-      );
-    } else {
-      Alert.alert(
-        'Sell on CropBid',
-        'Only registered farmers can list crops. Create a farmer account from the sign-up screen — your harvest then goes live to buyers and homes across the country.',
       );
     }
   };
@@ -722,21 +619,22 @@ export default function StorefrontHomeScreen() {
               autoCapitalize="none"
               returnKeyType="search"
             />
-            {search === '' ? <RotatingHint /> : null}
+            {search === '' ? <RotatingHint hints={shopping ? SHOPPING_HINTS : MARKET_HINTS} /> : null}
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsPad}>
-            {/* A buyer is offered only the categories with a lot open in
-                them: a chip that leads to an empty rail is a dead end. */}
-            {CHIPS.filter((c) => !isBuyer || c.target == null || items.some((v) => v.cat === c.target)).map((c) => (
-              <Chip
-                key={c.label}
-                label={t(c.label)}
-                selected={category === c.target}
-                onPress={() => pickCategory(c.target)}
-              />
-            ))}
-          </ScrollView>
+          {/* No categories over the shops: a shop is picked by who it is. */}
+          {shopping && (needsCity || lane === 'shops') ? null : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsPad}>
+              {chips.map((c) => (
+                <Chip
+                  key={c.label}
+                  label={t(c.label)}
+                  selected={category === c.target}
+                  onPress={() => pickCategory(c.target)}
+                />
+              ))}
+            </ScrollView>
+          )}
           {isSmall ? (
             <NearbyFilter value={reach} onChange={(r) => { glide(); setTotal(null); setReach(r); }} city={buyerCity} state={buyerState} total={total} />
           ) : null}
@@ -768,86 +666,48 @@ export default function StorefrontHomeScreen() {
           </PressScale>
         ) : null}
 
-        {/* TWO SUPPLY LINES, PICKED RATHER THAN DISCOVERED. Local shops hold
-            stock a few streets away and send it round today; Fresh is bought at
-            tomorrow's mandi and delivered next morning. Neither is the better
-            one, so they sit side by side rather than one being the default and
-            the other buried.
-
-            Shoppers only. A buyer sourcing by the tonne has no lanes, and a
-            farmer is looking at the open market. */}
+        {/* TWO SUPPLY LINES, PICKED RATHER THAN DISCOVERED: what CropBid brings
+            tomorrow morning, and what a shop nearby can send today. Households
+            only: a trader sources by the lot and has no lanes. */}
         {shopping && !needsCity ? (
           <View style={styles.laneBar}>
             <LaneTab
-              icon="shops"
-              label={t('Local shops')}
-              sub={t('Today')}
-              count={localShops.length}
-              on={lane === 'shops'}
-              onPress={() => { glide(); setLane('shops'); }}
-            />
-            <LaneTab
               icon="fresh"
               label={t('Fresh')}
-              sub={t('Tomorrow AM')}
-              count={items.length}
+              sub={t('Tomorrow morning')}
               on={lane === 'fresh'}
               onPress={() => { glide(); setLane('fresh'); }}
+            />
+            <LaneTab
+              icon="shops"
+              label={t('Local shops')}
+              sub={shopsState === 'ready' && localShops.length === 0 ? t('Opening soon') : t('Today')}
+              on={lane === 'shops'}
+              onPress={() => { glide(); setLane('shops'); }}
             />
           </View>
         ) : null}
 
-        {/* The cutoff, on the Fresh lane only. It is the deadline that decides
-            whether an order makes tomorrow's mandi run, so it belongs with the
-            produce it governs rather than over the whole screen. */}
-        {shopping && !needsCity && lane === 'fresh' ? <FreshBanner /> : null}
+        {/* The cutoff, on the Fresh lane only: it is the deadline that decides
+            whether an order makes tomorrow's round. Not over an empty list: a
+            clock counting down to nothing is a hurry for no reason. */}
+        {shopping && !needsCity && lane === 'fresh' && (!loaded || fresh.length + listings.length > 0)
+          ? <FreshBanner /> : null}
 
         {needsCity ? (
-          /* Asked before any produce is shown. An order that cannot be
-             delivered is worse than an empty shop, so the city comes first. */
-          <View style={styles.cityGate}>
-            <View style={styles.cityGateCard}>
-              <View style={styles.cityGateIcon}>
-                <IconPin size={22} stroke={colors.forest} />
-              </View>
-              <Mono style={styles.cityGateEyebrow}>{t('DELIVERY')}</Mono>
-              <Text style={styles.cityGateTitle}>{t('Where should we deliver?')}</Text>
-              {cityDropped ? (
-                <Text style={styles.cityGateDropped}>
-                  We don't deliver to homes in {city} at the moment. Pick a city
-                  we serve to see what can reach you.
-                </Text>
-              ) : null}
-              {/* Shops and farms, not "farms": most of what a household is
-                  shown is a local shop's counter, which is not a farm. */}
-              <Text style={styles.cityGateBody}>
-                Fresh produce travels short distances. Pick your city and we'll
-                show you the shops and farms that can actually reach you.
-              </Text>
-              {citiesFailed ? (
-                <View>
-                  <Text style={styles.cityGateNote}>{t('Could not load the cities we deliver to.')}</Text>
-                  <PressScale onPress={() => setCitiesTry((n) => n + 1)} scaleTo={0.96}>
-                    <Text style={styles.cityGateRetry}>{t('Try again')}</Text>
-                  </PressScale>
-                </View>
-              ) : !citiesLoaded ? (
-                <ActivityIndicator color={colors.forest} style={{ marginTop: 14 }} />
-              ) : cities.length === 0 ? (
-                <Text style={styles.cityGateNote}>
-                  Nobody is selling for home delivery yet. Check back shortly:
-                  shops and farms open their shelves as stock comes in.
-                </Text>
-              ) : (
-                <CityList cities={cities} current={city} saving={savingCity} onPick={chooseCity} />
-              )}
-            </View>
-            {city && !cityDropped ? (
-              <PressScale onPress={() => setChangingCity(false)} scaleTo={0.94} style={styles.cityGateCancelWrap}>
-                <Text style={styles.cityGateCancel}>Keep {city}</Text>
-              </PressScale>
-            ) : null}
-          </View>
+          <CityGate
+            cities={cities}
+            failed={citiesFailed}
+            loaded={citiesLoaded}
+            current={city}
+            dropped={cityDropped}
+            saving={savingCity}
+            onPick={chooseCity}
+            onRetry={() => setCitiesTry((n) => n + 1)}
+            onKeep={city && !cityDropped ? () => setChangingCity(false) : undefined}
+            onRates={() => nav.navigate('Rates')}
+            onPartner={onSell}
+          />
         ) : shopping && lane === 'shops' ? (
           /* ---- Local shops ------------------------------------------------
              The shop is the unit. A card per counter, not per crop, so the
@@ -855,13 +715,13 @@ export default function StorefrontHomeScreen() {
              visible rather than averaged away (CLAUDE.md §3). Tapping one opens
              its whole shelf. */
           <View style={styles.shopsPad}>
-            {!loaded ? null : localShops.length > 0 ? (
+            {shopsShown.length > 0 ? (
               <>
                 <Mono style={styles.shopsLabel}>
-                  {localShops.length} {localShops.length === 1 ? t('SHOP') : t('SHOPS')} ·{' '}
+                  {shopsShown.length} {shopsShown.length === 1 ? t('SHOP') : t('SHOPS')} ·{' '}
                   {city.toUpperCase()}
                 </Mono>
-                {localShops.map((sh, i) => (
+                {shopsShown.map((sh, i) => (
                   <Appear key={sh.id} index={i}>
                     <ShopCard
                       shop={sh}
@@ -870,18 +730,73 @@ export default function StorefrontHomeScreen() {
                   </Appear>
                 ))}
               </>
-            ) : (
+            ) : shopsState === 'loading' ? null : (
               <View style={styles.empty}>
-                <Text style={styles.emptyEmoji}>🏪</Text>
+                <Text style={styles.emptyEmoji}>🛍️</Text>
                 <Text style={styles.emptyText}>
-                  {t('No shop in')} {city} {t('is selling today.')}
+                  {shopsState === 'failed'
+                    ? t('Could not load the shops. Pull down to try again.')
+                    : localShops.length > 0
+                      ? t('Nothing matches. Try another name.')
+                      : t('Shops opening soon')}
                 </Text>
-                <Text style={styles.emptySub}>
-                  {t('Try Fresh for produce arriving tomorrow morning.')}
-                </Text>
+                {shopsState === 'ready' && localShops.length === 0 ? (
+                  <>
+                    <Text style={styles.emptySub}>
+                      {t('Soon you can order from shops near you in {{city}} and get it the same day.', { city })}
+                    </Text>
+                    <PressScale onPress={() => { glide(); setLane('fresh'); }} scaleTo={0.96} cardStyle={styles.clearBtn}>
+                      <Text style={styles.clearBtnText}>{t('Order from Fresh')}</Text>
+                    </PressScale>
+                  </>
+                ) : null}
               </View>
             )}
           </View>
+        ) : shopping ? (
+          <>
+            {/* Nothing under a failed fetch: "nothing on the list" would be a
+                claim, and the error line above already says what happened. */}
+            {error ? null : (
+              <FreshLane
+                fresh={fresh}
+                farms={listings}
+                loaded={loaded}
+                query={q}
+                category={category}
+                cart={isConsumer ? rowCart : null}
+                onOpen={(l) => nav.navigate('ListingDetail', { id: l.id, preview: l })}
+                onGuestPick={user ? undefined : askToLogIn}
+              />
+            )}
+
+            {browsing ? (
+              <>
+                <RatesRail board={board} onSeeAll={() => nav.navigate('Rates')} />
+
+                <Text style={styles.sectionTitle}>{t('How Fresh works')}</Text>
+                <View style={styles.howWrap}>
+                  {[
+                    ['01', t('Order before midnight'), t('Tap a size and pay once for the whole basket.')],
+                    ['02', t('We buy for your order'), t('CropBid buys that night for the orders that came in.')],
+                    ['03', t('At your door in the morning'), t('Something not right? Call or WhatsApp CropBid on {{phone}}.', { phone: CROPBID_CONTACT_DISPLAY })],
+                  ].map(([n, title, d]) => (
+                    <View key={n} style={styles.howStep}>
+                      <Mono style={styles.howN}>{n}</Mono>
+                      <Text style={styles.howT}>{title}</Text>
+                      <Text style={styles.howD}>{d}</Text>
+                    </View>
+                  ))}
+                </View>
+
+                <SellCta
+                  desc={t('Farms, shops and wholesalers apply once, and a person at CropBid reviews it.')}
+                  button={t('Become a seller')}
+                  onPress={onSell}
+                />
+              </>
+            ) : null}
+          </>
         ) : browsing ? (
           <>
             {/* What buyers are asking for, first, for a farmer: it is work they
@@ -899,7 +814,7 @@ export default function StorefrontHomeScreen() {
                     <Pulse style={styles.liveDot} />
                     <Mono style={styles.bannerChipText}>
                       {listings.length > 0
-                        ? `LIVE · ${total ?? listings.length} ${isWholesaler || isBuyer ? '' : 'FARMER '}${(total ?? listings.length) === 1 ? 'LOT' : 'LOTS'}${isExporter && isFiltering(exportFilter) ? ' EXPORT-READY' : isBuyer ? ' OPEN' : ''}${city ? ` IN ${city.toUpperCase()}` : isSmall && reach === 'city' && buyerCity ? ` IN ${buyerCity.toUpperCase()}` : isSmall && reach === 'state' && buyerState ? ` IN ${buyerState.toUpperCase()}` : ''}`
+                        ? `LIVE · ${total ?? listings.length} ${isWholesaler || isBuyer ? '' : 'FARMER '}${(total ?? listings.length) === 1 ? 'LOT' : 'LOTS'}${isExporter && isFiltering(exportFilter) ? ' EXPORT-READY' : isBuyer ? ' OPEN' : ''}${isSmall && reach === 'city' && buyerCity ? ` IN ${buyerCity.toUpperCase()}` : isSmall && reach === 'state' && buyerState ? ` IN ${buyerState.toUpperCase()}` : ''}`
                         : 'STRAIGHT FROM THE FARM · ESCROW SETTLED'}
                     </Mono>
                   </View>
@@ -985,22 +900,16 @@ export default function StorefrontHomeScreen() {
               <PromoCard tone="paper" emoji="📈" title={t('Where prices go next')} desc={t('7-day outlook for every crop — sell now or hold?')} onPress={() => nav.navigate('Rates', { tab: 'forecast' })} />
               {/* Farm schemes (PM-Kisan, fasal bima) are for growers. */}
               {!isWholesaler && !isBuyer ? <PromoCard tone="sage" emoji="🏛️" title={t('Sarkari Yojana')} desc={t("PM-Kisan, fasal bima, KCC loans — find every govt scheme you're owed.")} onPress={() => nav.navigate('Schemes')} /> : null}
-              {/* Household packs are a shopper's offer; a farmer or a bulk
-                  buyer is not buying by the pack. */}
-              {shopping ? (
-                <PromoCard tone="paper" emoji="🧺" title={t('Buy direct, no bidding')} desc={t('Household packs at the farmer’s own price.')} />
-              ) : null}
             </ScrollView>
             )}
 
-            {/* shop by category — web's tile row */}
-            {/* A farmer or a buyer is browsing the market, not shopping. */}
+            {/* browse by category, the web's tile row */}
             {/* Not for a buyer: the chips under the search already pick a
                 category, and a second row of the same choices is in the way of
                 the lots. */}
             {isBuyer ? null : (
               <>
-                <Text style={styles.sectionTitle}>{shopping ? t('Shop by category') : t('Browse by category')}</Text>
+                <Text style={styles.sectionTitle}>{t('Browse by category')}</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tilesPad}>
                   {CATEGORY_TILES.map((c) => (
                     <CategoryTile key={c.label} label={t(c.label)} emoji={c.emoji} onPress={() => pickCategory(c.target)} />
@@ -1016,31 +925,19 @@ export default function StorefrontHomeScreen() {
               <View style={styles.emptyMarket}>
                 <Text style={styles.emptyEmoji}>🌾</Text>
                 <Text style={styles.emptyMarketTitle}>
-                  {shopping
-                    ? `No farm near ${city} is selling direct yet.`
-                    : isExporter && isFiltering(exportFilter)
-                      ? 'No lots match these filters.'
-                      : 'No lots are open right now.'}
+                  {isExporter && isFiltering(exportFilter)
+                    ? 'No lots match these filters.'
+                    : 'No lots are open right now.'}
                 </Text>
                 <Text style={styles.emptyMarketBody}>
-                  {shopping
-                    ? 'We only show produce that can actually reach you. Pull down to refresh, or pick another city.'
-                    : isExporter && isFiltering(exportFilter)
-                      ? 'Try a smaller lot size, or turn off Grade A or Organic above.'
-                      : 'Pull down to refresh — new lots appear here the moment a farmer lists one.'}
+                  {isExporter && isFiltering(exportFilter)
+                    ? 'Try a smaller lot size, or turn off Grade A or Organic above.'
+                    : 'Pull down to refresh — new lots appear here the moment a farmer lists one.'}
                 </Text>
                 {isExporter && isFiltering(exportFilter) ? (
                   <PressScale onPress={() => setExportFilter({ gradeA: false, organic: false, minQuintals: 0 })} scaleTo={0.96} cardStyle={styles.clearBtn}>
                     <Text style={styles.clearBtnText}>{t('Show every lot')}</Text>
                   </PressScale>
-                ) : null}
-                {shopping && cities.length > 0 ? (
-                  <CityRow
-                    cities={cities}
-                    current={city}
-                    saving={savingCity}
-                    onPick={chooseCity}
-                  />
                 ) : null}
               </View>
             ) : null}
@@ -1067,82 +964,21 @@ export default function StorefrontHomeScreen() {
                   </View>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railPad}>
                     {railItems.map((v) => (
-                      <ProductCard key={v.key} vm={v} width={164} action={actionLabel} liveWord={liveWord} shopping={shopping} cart={cartFor(v)} onGuestAdd={guestAddFor(v)} onPress={() => openCard(v)} />
+                      <ProductCard key={v.key} vm={v} width={164} action={actionLabel} onPress={() => openCard(v)} />
                     ))}
                   </ScrollView>
                 </View>
               );
             })}
 
-            {/* EVERYTHING WE CAN DELIVER, in one column with the sizes on it.
-                The rails above answer "what is the going rate for tomatoes";
-                this answers "what can I actually get, and how much of it".
-                Shoppers only: a farmer or buyer works in lots, not packs. */}
-            {shopping && deliverable.length > 0 ? (
-              <>
-                <View style={styles.railHead}>
-                  <View>
-                    <Mono style={styles.railEyebrow}>{t('TOMORROW MORNING')}</Mono>
-                    <Text style={styles.railTitle}>{t('Everything we deliver')}</Text>
-                  </View>
-                  <Mono style={styles.deliverCount}>
-                    {deliverable.length} {deliverable.length === 1 ? 'ITEM' : 'ITEMS'}
-                  </Mono>
-                </View>
-                <DeliveryList
-                  rows={deliverable}
-                  cart={isConsumer ? deliveryCart : null}
-                  onOpen={(l) => nav.navigate('ListingDetail', { id: l.id, preview: l })}
-                  onGuestPick={user ? undefined : (l, v) => askToLogIn({
-                    name: l.cropName,
-                    size: v.label,
-                    price: money(v.price, l.currency),
-                    image: listingImage(l),
-                  })}
-                />
-              </>
-            ) : null}
-
-            {/* how it works — compact strip + sell CTA, like the web footer run.
-                Not for a farmer: they already sell here, and the steps are
-                written from the buyer's side ("You buy at their price"). */}
-            {/* Nor for a buyer: they were approved to trade here, and the
-                steps are written for a household buying a pack. */}
-            {!isFarmer && !isBuyer ? (
-              <>
-                <Text style={styles.sectionTitle}>{t('How CropBid works')}</Text>
-                <View style={styles.howWrap}>
-                  {[
-                    ['01', 'Farmers list from the field', 'Crop, grade, quantity, price — without leaving the farm.'],
-                    ['02', 'You buy at their price', 'A pack for the week or a whole lot — the price you see is the farmer\'s own.'],
-                    ['03', 'Escrow keeps it safe', 'Money held on-platform; released when you confirm delivery.'],
-                  ].map(([n, t, d]) => (
-                    <View key={n} style={styles.howStep}>
-                      <Mono style={styles.howN}>{n}</Mono>
-                      <Text style={styles.howT}>{t}</Text>
-                      <Text style={styles.howD}>{d}</Text>
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : null}
-
             {/* A shop or a wholesaler is already selling here, and "Grow it?"
                 is not a question for either; the pitch is for everyone else. */}
             {!isShop && !isWholesaler && !isBuyer ? (
-              <View style={styles.sellCta}>
-                <Text style={styles.sellTitle}>
-                  Grow it? <Text style={styles.sellItalic}>{t('Sell it here.')}</Text>
-                </Text>
-                <Text style={styles.sellDesc}>
-                  {isFarmer
-                    ? 'List your harvest in two minutes and keep the margin — no mandi trips, priced to today\'s live rates.'
-                    : 'Registered farmers list in two minutes and keep the margin — no mandi trips, priced to today\'s live rates.'}
-                </Text>
-                <PressScale onPress={onSell} cardStyle={styles.sellBtn}>
-                  <Text style={styles.sellBtnText}>{isFarmer ? sellerWords(user).listCta : 'Become a seller'}</Text>
-                </PressScale>
-              </View>
+              <SellCta
+                desc="List your harvest in two minutes and keep the margin — no mandi trips, priced to today's live rates."
+                button={sellerWords(user).listCta}
+                onPress={onSell}
+              />
             ) : null}
 
           </>
@@ -1155,7 +991,7 @@ export default function StorefrontHomeScreen() {
             {results.length > 0 ? (
               <View style={styles.grid}>
                 {results.map((v) => (
-                  <ProductCard key={v.key} vm={v} grid action={actionLabel} liveWord={liveWord} shopping={shopping} cart={cartFor(v)} onGuestAdd={guestAddFor(v)} onPress={() => openCard(v)} />
+                  <ProductCard key={v.key} vm={v} grid action={actionLabel} onPress={() => openCard(v)} />
                 ))}
               </View>
             ) : (
@@ -1193,6 +1029,7 @@ export default function StorefrontHomeScreen() {
         item={askItem}
         visible={askOpen}
         onClose={() => setAskOpen(false)}
+        onDismiss={forgetShopAdd}
         onForgot={() => nav.navigate('ForgotPassword')}
         onSignup={() => nav.navigate('Signup')}
       />
@@ -1208,20 +1045,29 @@ function FooterLink({ label, onPress }: { label: string; onPress: () => void }) 
   );
 }
 
-/**
- * One of the two supply lines, as a tab.
- *
- * Carries its own count, so an empty lane announces itself before it is opened
- * rather than after. A tab that says nothing about its contents makes the
- * shopper tap it just to find out there is nothing there.
- */
+/** The pitch to sell, under the shelf and at the foot of a farmer's market. */
+function SellCta({ desc, button, onPress }: { desc: string; button: string; onPress: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.sellCta}>
+      <Text style={styles.sellTitle}>
+        {t('Grow it?')} <Text style={styles.sellItalic}>{t('Sell it here.')}</Text>
+      </Text>
+      <Text style={styles.sellDesc}>{desc}</Text>
+      <PressScale onPress={onPress} cardStyle={styles.sellBtn}>
+        <Text style={styles.sellBtnText}>{button}</Text>
+      </PressScale>
+    </View>
+  );
+}
+
+/** One of the two supply lines, as a tab: its name, and when it arrives. */
 function LaneTab({
-  icon, label, sub, count, on, onPress,
+  icon, label, sub, on, onPress,
 }: {
   icon: 'shops' | 'fresh';
   label: string;
   sub: string;
-  count: number;
   on: boolean;
   onPress: () => void;
 }) {
@@ -1236,61 +1082,12 @@ function LaneTab({
         {icon === 'shops' ? <IconClock size={16} stroke={tint} /> : <IconSprout size={16} stroke={tint} />}
       </View>
       <View style={styles.grow}>
-        <View style={styles.laneTabTop}>
-          <Text style={[styles.laneTabLabel, on && styles.laneTabLabelOn]} numberOfLines={1}>
-            {label}
-          </Text>
-          {/* A badge, not a loose digit: a pill reads as a count at any label
-              length and cannot collide with the word. */}
-          <View style={[styles.laneTabBadge, on && styles.laneTabBadgeOn]}>
-            <Mono style={[styles.laneTabCount, on && styles.laneTabCountOn]}>{String(count)}</Mono>
-          </View>
-        </View>
+        <Text style={[styles.laneTabLabel, on && styles.laneTabLabelOn]} numberOfLines={1}>{label}</Text>
         <Mono style={[styles.laneTabSub, on && styles.laneTabSubOn]}>
           {sub.toUpperCase()}
         </Mono>
       </View>
     </PressScale>
-  );
-}
-
-// The city gate's picker: one full-width row per served city. Bigger targets
-// than the pills, and room to say which city is the current one.
-function CityList({
-  cities, current, saving, onPick,
-}: {
-  cities: Array<{ city: string; state: string }>;
-  current: string;
-  saving: string;
-  onPick: (city: string) => void;
-}) {
-  return (
-    <View style={styles.cityList}>
-      {cities.map((c) => {
-        const on = current.toLowerCase() === c.city.toLowerCase();
-        return (
-          <PressScale
-            key={`${c.city}-${c.state}`}
-            onPress={() => onPick(c.city)}
-            scaleTo={0.98}
-            cardStyle={[styles.cityRow, on && styles.cityRowOn]}
-          >
-            <View style={[styles.cityRowIcon, on && styles.cityRowIconOn]}>
-              <IconPin size={16} stroke={on ? colors.surface : colors.forest} />
-            </View>
-            <View style={styles.grow}>
-              <Text style={[styles.cityRowName, on && styles.cityRowNameOn]}>
-                {saving === c.city ? 'Saving…' : c.city}
-              </Text>
-              <Mono style={[styles.cityRowState, on && styles.cityRowStateOn]}>
-                {on ? `${c.state.toUpperCase()} · CURRENT` : c.state.toUpperCase()}
-              </Mono>
-            </View>
-            <IconChevR size={12} stroke={on ? colors.surface : design.ink3} />
-          </PressScale>
-        );
-      })}
-    </View>
   );
 }
 
@@ -1389,26 +1186,26 @@ function RatesRail({ board, onSeeAll }: { board: RatesBoardData | null; onSeeAll
 }
 
 // Blinkit-style rotating search hint: Search "tomato" → "fresh mango" → …
-function RotatingHint() {
+function RotatingHint({ hints }: { hints: string[] }) {
   const [idx, setIdx] = useState(0);
   const a = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     const t = setInterval(() => {
       Animated.timing(a, { toValue: 0, duration: 140, useNativeDriver: true }).start(() => {
-        setIdx((i) => (i + 1) % SEARCH_HINTS.length);
+        setIdx((i) => (i + 1) % hints.length);
         Animated.timing(a, { toValue: 1, duration: 200, useNativeDriver: true }).start();
       });
     }, 2600);
     return () => clearInterval(t);
-  }, [a]);
+  }, [a, hints]);
 
   const translateY = a.interpolate({ inputRange: [0, 1], outputRange: [9, 0] });
   return (
     <View pointerEvents="none" style={styles.hintWrap}>
       <Text style={styles.hint}>Search “</Text>
       <Animated.Text style={[styles.hint, { opacity: a, transform: [{ translateY }] }]}>
-        {SEARCH_HINTS[idx]}
+        {hints[idx % hints.length]}
       </Animated.Text>
       <Text style={styles.hint}>”</Text>
     </View>
@@ -1421,39 +1218,6 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
     <PressScale onPress={onPress} scaleTo={0.94} cardStyle={[styles.chip, selected && styles.chipOn]}>
       <Text style={[styles.chipText, selected && styles.chipTextOn]}>{label}</Text>
     </PressScale>
-  );
-}
-
-// The cities that actually have direct-sale stock, as pills. Not a free-text
-// field: a typo would silently return an empty shelf, and only these cities
-// can be served at all.
-function CityRow({
-  cities, current, saving, onPick,
-}: {
-  cities: Array<{ city: string; state: string }>;
-  current: string;
-  saving: string;
-  onPick: (city: string) => void;
-}) {
-  return (
-    <View style={styles.cityWrap}>
-      {cities.map((c) => {
-        const on = current.toLowerCase() === c.city.toLowerCase();
-        return (
-          <PressScale
-            key={`${c.city}-${c.state}`}
-            onPress={() => onPick(c.city)}
-            scaleTo={0.94}
-            cardStyle={[styles.cityPill, on && styles.cityPillOn]}
-          >
-            <Text style={[styles.cityPillText, on && styles.cityPillTextOn]}>
-              {saving === c.city ? 'Saving…' : c.city}
-            </Text>
-            <Mono style={[styles.cityPillState, on && styles.cityPillTextOn]}>{c.state}</Mono>
-          </PressScale>
-        );
-      })}
-    </View>
   );
 }
 
@@ -1495,54 +1259,18 @@ function CategoryTile({ label, emoji, onPress }: { label: string; emoji: string;
   );
 }
 
-// The basket wiring a card gets when the viewer can actually fill one. Built by
-// cartFor() in the screen above; undefined means the card keeps its plain
-// ADD / BID / VIEW label and just opens the lot.
-interface CardCart {
-  /** How much of this lot is already in the basket, in listing units. */
-  inCart: number;
-  pack: CartPack | null;
-  unit: Unit;
-  max: number;
-  canAdd: boolean;
-  onAdd: () => void;
-  onChange: (q: number) => void;
-  onRemove: () => void;
-}
-
-// Web .st-card: photo flush to the card top with the % OFF tag and grade chip
-// overlaid, live line, name, meta, stock, price + struck anchor + the ADD
-// control (or, once the lot is in the basket, the stepper that replaces it).
+// Web .st-card: photo flush to the card top with the grade chip overlaid, live
+// line, name, meta, stock and price. For traders: the whole card opens the lot.
 function ProductCard({
-  vm, onPress, width, grid, action, liveWord, shopping, cart, onGuestAdd,
+  vm, onPress, width, grid, action,
 }: {
   vm: CardVM;
   onPress: () => void;
   width?: number;
   grid?: boolean;
   action: string;
-  liveWord: string;
-  shopping: boolean;
-  cart?: CardCart;
-  /** A signed-out visitor pressing ADD: asks them to log in. Guests only. */
-  onGuestAdd?: () => void;
 }) {
-  const { t } = useTranslation();
-  const pack = vm.pack;
-  // Off the same pair of numbers the card prints below — a grouped card can
-  // price its pack off one farmer's lot and its bulk line off another's, and a
-  // badge computed from the other lot would advertise a discount nobody gets.
-  //
-  // Nothing for anyone trading lots: on a bidding lot the two numbers are the
-  // seller's floor and ceiling, so "6% OFF ₹47,000" would call their opening
-  // range a discount.
-  const pct = !shopping ? 0 : pack ? pctOff(pack.price, pack.anchor) : pctOff(vm.price, vm.anchor);
   const img = vm.image ? mediaUrl(vm.image) : null;
-  // Whatever the next screen will actually offer: the pack goes in the basket,
-  // a direct-sale lot with no household pack (cotton, maize) is bought whole by
-  // the quintal, and everything else is a bidding lot. Farmers and buyers keep
-  // their own verb — they never see packs.
-  const label = !shopping || pack ? action : vm.shop ? 'BUY' : 'BID';
   return (
     <PressScale
       onPress={onPress}
@@ -1554,14 +1282,9 @@ function ProductCard({
           <FadeInImage uri={img} style={styles.cardPhoto} />
         ) : (
           <View style={[styles.cardPhoto, styles.photoEmpty]}>
-            <Text style={styles.photoEmoji}>{vm.emoji ?? cropEmojiFor(vm.name)}</Text>
+            <Text style={styles.photoEmoji}>{cropEmojiFor(vm.name)}</Text>
           </View>
         )}
-        {pct > 0 ? (
-          <View style={styles.offTag}>
-            <Text style={styles.offTagText}>{pct}% OFF</Text>
-          </View>
-        ) : null}
         <View style={styles.gradeChip}>
           <Mono style={styles.gradeChipText}>{vm.organic ? 'ORGANIC' : `GRADE ${vm.grade}`}</Mono>
         </View>
@@ -1571,10 +1294,10 @@ function ProductCard({
           <Pulse style={styles.liveDotSm} />
           <Mono style={styles.liveText}>
             {vm.sellers > 1
-              ? `${vm.sellers} SELLERS · ${liveWord}`
+              ? `${vm.sellers} SELLERS · LIVE LOT`
               : vm.trust != null
-                ? `★ ${vm.trust} · ${liveWord}`
-                : liveWord}
+                ? `★ ${vm.trust} · LIVE LOT`
+                : 'LIVE LOT'}
           </Mono>
         </View>
         <Text style={styles.cardName} numberOfLines={1}>
@@ -1584,76 +1307,21 @@ function ProductCard({
         <Text style={styles.cardMeta} numberOfLines={1}>
           {vm.sellersMeta ?? `${vm.location}, ${vm.state}`}
         </Text>
-        {/* running low beats pack framing — urgency is the more useful line */}
         <Text style={[styles.stock, vm.low && styles.stockLow]} numberOfLines={1}>
           {vm.low
             ? `Only ${vm.qty.toLocaleString('en-IN')} ${unitLabel(vm.unit)} left`
-            : pack
-              ? `${pack.label} pack · ${money(pack.perKg)}/${pack.perKgLabel}`
-              : `${vm.qty.toLocaleString('en-IN')} ${unitLabel(vm.unit)} available`}
+            : `${vm.qty.toLocaleString('en-IN')} ${unitLabel(vm.unit)} available`}
         </Text>
         <View style={styles.priceFoot}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={styles.priceRow}>
-              {vm.sellers > 1 ? <Text style={styles.fromWord}>from</Text> : null}
-              <Text style={styles.price}>{money(pack ? pack.price : vm.price)}</Text>
-              <Text style={styles.perUnit}>/{pack ? pack.suffix : unitLabel(vm.unit)}</Text>
-            </View>
-            {pct > 0 ? <Text style={styles.strike}>{money(pack ? pack.anchor : vm.anchor)}</Text> : null}
+          <View style={[styles.priceRow, styles.priceCol]}>
+            {vm.sellers > 1 ? <Text style={styles.fromWord}>from</Text> : null}
+            <Text style={styles.price}>{money(vm.price)}</Text>
+            <Text style={styles.perUnit}>/{unitLabel(vm.unit)}</Text>
           </View>
-          {/* ADDING HAPPENS ON THE CARD. The shelf is where a basket gets
-              filled, so ADD puts the lot straight in and then turns into the
-              quantity control — the shopper never leaves the row they are
-              reading to change their mind about how much. Everyone else (a
-              guest, a farmer, a buyer, a grouped card) keeps a plain label
-              that opens the lot. */}
-          {cart && cart.inCart > 0 ? (
-            <QuantityStepper
-              value={cart.inCart}
-              onChange={cart.onChange}
-              unit={cart.unit}
-              pack={cart.pack}
-              max={cart.max}
-              size="sm"
-              showUnit={false}
-              onEmpty={cart.onRemove}
-            />
-          ) : cart ? (
-            <Pressable
-              onPress={cart.canAdd ? cart.onAdd : undefined}
-              hitSlop={6}
-              accessibilityLabel={`Add ${vm.name} to cart`}
-              style={[styles.buyBtn, !cart.canAdd && styles.buyBtnOff]}
-            >
-              <Text style={styles.buyBtnText}>{t('ADD')}</Text>
-            </Pressable>
-          ) : onGuestAdd ? (
-            // A guest's ADD is a real button that asks them to log in, rather
-            // than a label that falls through to opening the lot: they pressed
-            // ADD, so the answer is about adding.
-            <Pressable
-              onPress={onGuestAdd}
-              hitSlop={6}
-              accessibilityLabel={`Add ${vm.name} to cart`}
-              style={styles.buyBtn}
-            >
-              <Text style={styles.buyBtnText}>{t('ADD')}</Text>
-            </Pressable>
-          ) : (
-            <View style={styles.buyBtn}>
-              <Text style={styles.buyBtnText}>{label}</Text>
-            </View>
-          )}
+          <View style={styles.buyBtn}>
+            <Text style={styles.buyBtnText}>{action}</Text>
+          </View>
         </View>
-        {/* the bulk lane — same lot, wholesale terms, for buyers who bid by the quintal */}
-        {pack ? (
-          <View style={styles.bulkRow}>
-            <Mono style={styles.bulkTag}>BULK</Mono>
-            <Text style={styles.bulkText} numberOfLines={1}>
-              {money(vm.floor)}/{unitLabel(vm.unit)} · {vm.qty.toLocaleString('en-IN')} {unitLabel(vm.unit)}
-            </Text>
-          </View>
-        ) : null}
       </View>
     </PressScale>
   );
@@ -1710,18 +1378,8 @@ const styles = StyleSheet.create({
     backgroundColor: design.mint,
   },
   laneTabIconOn: { backgroundColor: 'rgba(244,241,234,0.14)' },
-  laneTabTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  // flexShrink, not flex:1, so the count sits right after the word instead of
-  // being pushed to the far edge of a half-width segment.
-  laneTabLabel: { flexShrink: 1, fontFamily: font.sansSemi, fontSize: 14, color: design.ink },
+  laneTabLabel: { fontFamily: font.sansSemi, fontSize: 14, color: design.ink },
   laneTabLabelOn: { color: colors.surface },
-  laneTabBadge: {
-    minWidth: 20, paddingHorizontal: 6, paddingVertical: 1,
-    borderRadius: 999, backgroundColor: design.paper, alignItems: 'center',
-  },
-  laneTabBadgeOn: { backgroundColor: 'rgba(244,241,234,0.18)' },
-  laneTabCount: { fontSize: 10.5, color: design.ink2 },
-  laneTabCountOn: { color: colors.surface },
   laneTabSub: { fontSize: 9, letterSpacing: 0.6, color: design.ink3, marginTop: 3 },
   laneTabSubOn: { color: colors.sage2 },
 
@@ -1806,61 +1464,6 @@ const styles = StyleSheet.create({
   cityBarText: { fontFamily: font.sansSemi, fontSize: 15, color: design.ink, marginTop: 1 },
   cityBarState: { fontFamily: font.sans, color: design.ink3 },
   cityBarChange: { fontFamily: font.sansSemi, fontSize: 13, color: colors.forest },
-  cityGate: { paddingHorizontal: 16, paddingTop: 18 },
-  cityGateCard: {
-    backgroundColor: design.paper,
-    borderWidth: 1, borderColor: design.line, borderRadius: 20,
-    padding: 18, gap: 8,
-  },
-  cityGateIcon: {
-    width: 44, height: 44, borderRadius: 22, marginBottom: 6,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: design.mint,
-  },
-  cityGateEyebrow: { fontSize: 10, letterSpacing: 1, color: design.ink3 },
-  cityGateTitle: { fontFamily: font.sansSemi, fontSize: 22, letterSpacing: -0.3, color: design.ink },
-  cityGateBody: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: design.ink2 },
-  cityGateDropped: {
-    fontFamily: font.sansMed, fontSize: 13.5, lineHeight: 19, color: colors.ember,
-    backgroundColor: 'rgba(200,96,43,0.08)', borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 9,
-  },
-  cityGateRetry: { fontFamily: font.sansSemi, fontSize: 14, color: colors.forest, textDecorationLine: 'underline', marginTop: 8 },
-  cityGateNote: { fontFamily: font.sans, fontSize: 13, lineHeight: 19, color: design.ink3, marginTop: 6 },
-  cityGateCancelWrap: { alignSelf: 'center', marginTop: 14, paddingVertical: 6, paddingHorizontal: 12 },
-  cityGateCancel: { fontFamily: font.sansSemi, fontSize: 13, color: design.ink3 },
-  cityList: { gap: 8, marginTop: 10 },
-  cityRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: design.bg,
-    borderWidth: 1, borderColor: design.line, borderRadius: 14,
-    paddingHorizontal: 12, paddingVertical: 12,
-  },
-  cityRowOn: { backgroundColor: colors.forest, borderColor: colors.forest },
-  cityRowIcon: {
-    width: 34, height: 34, borderRadius: 17,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: design.mint,
-  },
-  cityRowIconOn: { backgroundColor: 'rgba(244,241,234,0.14)' },
-  cityRowName: { fontFamily: font.sansSemi, fontSize: 16, color: design.ink },
-  cityRowNameOn: { color: colors.surface },
-  cityRowState: { fontSize: 9.5, letterSpacing: 0.7, color: design.ink3, marginTop: 2 },
-  cityRowStateOn: { color: colors.sage2 },
-  cityWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  cityPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: design.paper,
-    borderWidth: 1,
-    borderColor: design.line,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  cityPillOn: { backgroundColor: colors.forest, borderColor: colors.forest },
-  cityPillText: { fontFamily: font.sansMed, fontSize: 13, color: design.ink2 },
-  cityPillState: { fontSize: 10, color: design.ink3 },
-  cityPillTextOn: { color: colors.textInverse },
 
   // --- empty market ---
   emptyMarket: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 40, gap: 8 },
@@ -1993,7 +1596,6 @@ const styles = StyleSheet.create({
     marginTop: 24,
     marginBottom: 10,
   },
-  deliverCount: { fontSize: 10, letterSpacing: 1, color: design.ink3 },
   railEyebrow: { fontSize: 9, letterSpacing: 0.8, color: design.ink3 },
   railTitle: { fontFamily: font.sansSemi, fontSize: 18, letterSpacing: -0.35, color: design.ink, marginTop: 3 },
   seeAll: { fontFamily: font.sansSemi, fontSize: 12.5, color: colors.forest, marginBottom: 3 },
@@ -2010,16 +1612,6 @@ const styles = StyleSheet.create({
   cardPhoto: { width: '100%', height: 108, backgroundColor: design.paper2 },
   photoEmpty: { backgroundColor: design.mint, alignItems: 'center', justifyContent: 'center' },
   photoEmoji: { fontSize: 40 },
-  offTag: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    backgroundColor: colors.ember,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  offTagText: { fontFamily: font.sansBold, fontSize: 9.5, color: '#fff', letterSpacing: 0.3 },
   gradeChip: {
     position: 'absolute',
     bottom: 8,
@@ -2044,10 +1636,10 @@ const styles = StyleSheet.create({
   // Wraps, so "₹44,000 /tonne" drops its unit to the next line instead of
   // running under the button.
   priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 4 },
+  priceCol: { flex: 1, minWidth: 0 },
   price: { fontFamily: font.sansBold, fontSize: 14, color: design.ink },
   perUnit: { fontFamily: font.sans, fontSize: 10.5, color: design.ink3 },
   fromWord: { fontFamily: font.sans, fontSize: 10.5, color: design.ink3 },
-  strike: { fontFamily: font.sans, fontSize: 11, color: design.ink3, textDecorationLine: 'line-through' },
   buyBtn: {
     borderWidth: 1.4,
     borderColor: colors.forest,
@@ -2056,20 +1648,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 6,
   },
-  buyBtnOff: { opacity: 0.45 },
   buyBtnText: { fontFamily: font.sansBold, fontSize: 11.5, color: colors.forest, letterSpacing: 0.5 },
-  bulkRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    marginTop: 8, paddingTop: 7,
-    borderTopWidth: 1, borderTopColor: design.line, borderStyle: 'dashed',
-  },
-  bulkTag: {
-    fontSize: 8.5, letterSpacing: 0.7, color: design.ink3,
-    backgroundColor: design.paper2,
-    borderWidth: 1, borderColor: design.line, borderRadius: 5,
-    paddingHorizontal: 5, paddingVertical: 1,
-  },
-  bulkText: { flex: 1, fontFamily: font.sans, fontSize: 10, color: design.ink3 },
 
   // results grid
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 10 },

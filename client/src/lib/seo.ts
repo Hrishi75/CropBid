@@ -130,7 +130,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/how-it-works',
     title: 'How CropBid Works: Reviewed Sellers, Bidding & Escrow',
     description:
-      'Farms, local shops and wholesalers are reviewed before they can sell. They list at their own price against the day\'s mandi rate, businesses bid or buy outright, households buy by the kilo from a shop they can name, and escrow pays out on delivery.',
+      'Farms, local shops and wholesalers are reviewed before they can sell. They list at their own price against the day\'s mandi rate, businesses bid or buy outright, households in Nagpur and Wardha order vegetables, fruit and milk for the next morning, and escrow pays out on delivery.',
     priority: '0.7',
     changefreq: 'monthly',
   },
@@ -138,7 +138,7 @@ export const ROUTES: RouteMeta[] = [
     path: '/faq',
     title: 'CropBid FAQ: Buying, Selling, Delivery and Payment',
     description:
-      'Answers on household delivery in Nagpur, buying by the kilo, how seller approval works, escrow payment, the 2% fee, and where the live mandi rates come from.',
+      'Answers on CropBid Fresh and household delivery in Nagpur and Wardha, how seller approval works, escrow payment, the 2% fee, and where the live mandi rates come from.',
     priority: '0.7',
     changefreq: 'monthly',
     // The FAQPage block lives HERE, on the page that actually renders these

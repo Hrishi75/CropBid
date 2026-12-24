@@ -225,12 +225,13 @@ async function getPlatformSignals(): Promise<Array<{ cropName: string; listings:
     const [listings, bids] = await Promise.all([
       prisma.listing.groupBy({
         by: ['cropName'],
-        where: { status: 'ACTIVE' },
+        // Not CropBid's own Fresh items: a daily limit is not supply.
+        where: { status: 'ACTIVE', freshKey: null },
         _count: { _all: true },
         _sum: { remainingQuantity: true },
       }),
       prisma.bid.findMany({
-        where: { createdAt: { gte: since } },
+        where: { createdAt: { gte: since }, listing: { freshKey: null } },
         select: { listing: { select: { cropName: true } } },
       }),
     ]);

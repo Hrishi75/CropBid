@@ -101,6 +101,8 @@ export interface ShopGroup {
   deliveryFee: number | null;
   /** This shop order's handling fee: flat per order. Null while the rules are unknown. */
   handlingFee: number | null;
+  /** CropBid's own order, which it buys tonight and brings in the morning. */
+  fresh: boolean;
   /** How much more from this shop makes delivery free, in whole rupees. 0 when it already is. */
   toFreeDelivery: number;
 }
@@ -122,6 +124,8 @@ export interface CartTotals {
   currency: string;
   /** One order per shop. See the note in Checkout. */
   orderCount: number;
+  /** Everything in the bill is CropBid's own, so no seller is waiting on the money. */
+  freshOnly: boolean;
   rules: RetailRules | null;
   /**
    * The delivery rules could not be fetched. The bill says so rather than
@@ -136,7 +140,18 @@ export interface CartTotals {
 // Everything that can stop one row from being ordered, answered once so the
 // cart, the checkout and the place-order guard all give the same reason.
 function problemWith(item: CartItem, listing: Listing | null, city: string): string | null {
-  if (!listing) return 'This lot is no longer available.';
+  if (!listing) return 'This is no longer available.';
+  // CropBid's own items come and go by the day, so they get their own words:
+  // off the list, or the day's amount all ordered, which starts again at midnight.
+  if (item.fresh) {
+    if (!listing.directSaleEnabled || listing.retailPricePerUnit == null) return "Not on today's list.";
+    if (listing.remainingQuantity < item.fresh.packsKg[0] - 1e-9) return 'All ordered for today. Try again after midnight.';
+    if (city !== '' && listing.location.toLowerCase() !== city.toLowerCase()) return `Not delivered in ${city}.`;
+    if (item.quantity > listing.remainingQuantity + 1e-9) {
+      return `Only ${formatWeight(listing.remainingQuantity, item.fresh.liquid)} left today. Lower the quantity.`;
+    }
+    return null;
+  }
   if (!listing.directSaleEnabled || listing.retailPricePerUnit == null) {
     return 'This lot is sold in bulk only.';
   }
@@ -254,6 +269,7 @@ export function useCartLines(items: CartItem[], city: string): CartTotals {
     toPay: deliveryFee === null || handlingFee === null ? null : toPaise(itemsTotal + deliveryFee + handlingFee),
     currency: items[0]?.currency ?? 'INR',
     orderCount: shops.filter((g) => g.orderable.length > 0).length,
+    freshOnly: shops.every((g) => g.fresh || g.orderable.length === 0),
     rules,
     rulesFailed,
     loading,
@@ -291,6 +307,7 @@ function groupByShop(lines: CartLine[], rules: RetailRules | null): ShopGroup[] 
       itemsTotal,
       deliveryFee,
       handlingFee,
+      fresh: shopLines.some((l) => l.item.fresh != null),
       toFreeDelivery: rules && deliveryFee ? Math.ceil(rules.freeDeliveryFrom - itemsTotal) : 0,
     };
   });

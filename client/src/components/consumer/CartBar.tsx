@@ -16,7 +16,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
-import { formatCurrency } from '../../utils/currency';
+import { formatExact as formatCurrency } from '../../utils/currency';
 import { isBillPage } from '../../utils/billPages';
 
 export function CartBar() {
@@ -29,7 +29,7 @@ export function CartBar() {
   if (user?.role !== 'CONSUMER' || items.length === 0) return null;
   if (isBillPage(pathname)) return null;
 
-  const label = count === 1 ? '1 lot' : `${count} lots`;
+  const label = count === 1 ? '1 item' : `${count} items`;
 
   return (
     <>
@@ -70,7 +70,7 @@ export function CartLink() {
   if (user?.role !== 'CONSUMER' || count === 0) return null;
 
   return (
-    <Link to="/cart" className="st-cart-link" aria-label={count === 1 ? 'Cart, 1 lot' : `Cart, ${count} lots`}>
+    <Link to="/cart" className="st-cart-link" aria-label={count === 1 ? 'Cart, 1 item' : `Cart, ${count} items`}>
       <span aria-hidden="true">🧺</span>
       <span className="st-cart-count">{count}</span>
     </Link>

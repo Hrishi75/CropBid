@@ -6,6 +6,7 @@
 // No auth required — these numbers are intentionally public marketing data.
 // =============================================================================
 
+import { HOUSE_PROFILE_ID } from '../utils/house';
 import { prisma } from '../lib/prisma';
 
 const SPARK_LENGTH = 11;
@@ -32,8 +33,8 @@ function hashSeed(s: string): number {
 export async function getLandingStats() {
   const [activeListings, farmerCount, buyerCount, txByCurrency, completedTx, recent, countryRows] =
     await Promise.all([
-      prisma.listing.count({ where: { status: 'ACTIVE' } }),
-      prisma.farmerProfile.count(),
+      prisma.listing.count({ where: { status: 'ACTIVE', freshKey: null } }),
+      prisma.farmerProfile.count({ where: { id: { not: HOUSE_PROFILE_ID } } }),
       prisma.buyerProfile.count(),
       prisma.transaction.groupBy({
         by: ['currency'],
@@ -42,7 +43,7 @@ export async function getLandingStats() {
       }),
       prisma.transaction.count({ where: { paymentStatus: { in: ['RELEASED', 'ESCROW'] } } }),
       prisma.listing.findMany({
-        where: { status: 'ACTIVE' },
+        where: { status: 'ACTIVE', freshKey: null },
         orderBy: { createdAt: 'desc' },
         take: 4,
         include: {
@@ -55,7 +56,7 @@ export async function getLandingStats() {
         },
       }),
       prisma.listing.findMany({
-        where: { status: 'ACTIVE' },
+        where: { status: 'ACTIVE', freshKey: null },
         select: { country: true },
         distinct: ['country'],
       }),
@@ -71,7 +72,7 @@ export async function getLandingStats() {
 
   // Avg bids per recent active listing — proxy for "auctions clearing now"
   const activeAuctions = await prisma.listing.count({
-    where: { status: { in: ['ACTIVE', 'IN_AUCTION'] } },
+    where: { status: { in: ['ACTIVE', 'IN_AUCTION'] }, freshKey: null },
   });
 
   const marketplace = recent.map((l) => {

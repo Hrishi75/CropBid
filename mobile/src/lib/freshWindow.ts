@@ -18,19 +18,15 @@
 // countdown and the behaviour stays testable without freezing a clock.
 // =============================================================================
 
-/**
- * The moment this day's Fresh orders close: the midnight that ENDS `now`'s
- * calendar day.
- *
- * Built by rolling the date forward and zeroing the clock rather than by adding
- * 24 hours, so it lands on real local midnight across a DST shift instead of
- * an hour either side of it.
- */
+// The cutoff is midnight in India, which is the server's rule, so it is worked
+// out from India's clock and not the phone's own time zone. India has no
+// daylight saving, so a day is always 24 hours.
+const IST_MS = 330 * 60_000;
+const DAY_MS = 86_400_000;
+
+/** The moment this day's Fresh orders close: the midnight, in India, that ends it. */
 export function cutoffAfter(now: Date): Date {
-  const cutoff = new Date(now);
-  cutoff.setDate(cutoff.getDate() + 1);
-  cutoff.setHours(0, 0, 0, 0);
-  return cutoff;
+  return new Date((Math.floor((now.getTime() + IST_MS) / DAY_MS) + 1) * DAY_MS - IST_MS);
 }
 
 /**
@@ -46,22 +42,6 @@ export function deliveryMorning(now: Date): Date {
 /** Milliseconds left to make this batch. Never negative. */
 export function msUntilCutoff(now: Date): number {
   return Math.max(0, cutoffAfter(now).getTime() - now.getTime());
-}
-
-/**
- * The countdown, at the coarsest unit that is still honest.
- *
- * Hours while there are hours left, minutes inside the last hour. Showing
- * seconds all evening implies a precision the mandi run does not have, and
- * showing "0h" in the last minutes would read as closed when it is not.
- */
-export function formatCountdown(ms: number): string {
-  if (ms <= 0) return 'closed';
-  const totalMinutes = Math.floor(ms / 60000);
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  if (hours >= 1) return `${hours}h ${minutes}m`;
-  return `${Math.max(1, minutes)}m`;
 }
 
 /**
@@ -85,20 +65,15 @@ export function remaining(now: Date): { hh: string; mm: string; ss: string; done
   return { hh: pad(hh), mm: pad(mm), ss: pad(ss), done: ms <= 0 };
 }
 
-/** "Thu 10 Sep" — the day a shopper will be looking for the delivery. */
-export function formatDeliveryDay(date: Date): string {
-  return date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+/** Whether the morning an order placed at `placed` was due has already gone by. */
+export function morningPassed(placed: Date, now: Date): boolean {
+  return now.getTime() - deliveryMorning(placed).getTime() >= DAY_MS;
 }
 
-/**
- * The one line the Fresh lane leads with.
- *
- * Names the arrival day rather than saying "tomorrow": ordering at 11pm on a
- * Sunday for "tomorrow morning" is ambiguous in exactly the moment the shopper
- * most needs it not to be.
- */
-export function freshWindowLabel(now: Date): string {
-  const left = formatCountdown(msUntilCutoff(now));
-  const day = formatDeliveryDay(deliveryMorning(now));
-  return `Order within ${left} for ${day} morning`;
+/** "Thu 10 Sep", in the app's language: the day a shopper will be looking for it. */
+export function formatDeliveryDay(date: Date, lang = 'en'): string {
+  // nu-latn: Marathi would otherwise print the day as २५ beside prices in 0-9.
+  return new Date(date.getTime() + IST_MS).toLocaleDateString(`${lang}-IN-u-nu-latn`, {
+    timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short',
+  });
 }

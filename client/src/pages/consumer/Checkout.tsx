@@ -34,13 +34,18 @@
 // If a re-price has moved a shop across ₹200 since the bill was drawn, the
 // server refuses rather than charge a fee nobody was shown.
 //
-// WHY THE ADDRESS AND PHONE ARE COLLECTED HERE
-// The API treats both as optional and falls back to the buyer's profile, but
-// bid.service then REFUSES a retail order that ends up with neither. Asking
-// here, prefilled from the profile, means that error never fires.
+// THE ADDRESS IS A DOOR, NOT A CITY
+// It starts as the default address saved in the app, or empty. It used to start
+// as the profile's location, which for a shopper is the city they picked, so
+// "Nagpur" passed the length check and an order could be placed to it.
+//
+// THE PIN CODE HAS ITS OWN BOX, because it is what decides whether we go there
+// (utils/deliveryArea): the city is only what somebody picked. It is sent as the
+// end of the address, which is where the server reads and checks it.
 // =============================================================================
 
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button } from '../../components/ui/Button';
@@ -49,10 +54,13 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { ArrowIcon } from '../../components/ui/Brand';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
-import { formatCurrency } from '../../utils/currency';
+import { formatExact as formatCurrency } from '../../utils/currency';
 import { formatWeight, pricePerKg, toKg } from '../../utils/units';
 import { LANES } from '../../utils/delivery';
 import { cropImageFor } from '../../utils/cropImages';
+import { cropNames, soldBy } from '../../utils/fresh';
+import { deliveryMorning, formatDeliveryDay } from '../../utils/freshWindow';
+import { checkPin, joinPin, pinDigits, splitPin, type RetailCity } from '../../utils/deliveryArea';
 import { BillDetails } from './BillDetails';
 import { useCartLines } from './cartLines';
 import { payRetailOrders } from './payRetailOrders';
@@ -60,7 +68,10 @@ import api from '../../lib/axios';
 import toast from 'react-hot-toast';
 import type { Listing, RetailOrder } from '../../types';
 
+interface SavedAddress { line: string; landmark: string | null; city: string; phone: string | null; isDefault: boolean }
+
 export function Checkout() {
+  const { i18n } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
   const { items, removeMany } = useCart();
@@ -68,7 +79,11 @@ export function Checkout() {
   const bill = useCartLines(items, city);
 
   const [placing, setPlacing] = useState(false);
-  const [address, setAddress] = useState(user?.location || '');
+  const [address, setAddress] = useState('');
+  const [pin, setPin] = useState('');
+  // Where we deliver, to check the PIN against while it is typed. Without it
+  // the server still checks.
+  const [places, setPlaces] = useState<RetailCity[]>([]);
   const [phone, setPhone] = useState(user?.phone || '');
   const [touched, setTouched] = useState(false);
 
@@ -79,7 +94,38 @@ export function Checkout() {
     if (items.length === 0 && !placing) navigate('/cart', { replace: true });
   }, [items.length, placing, navigate]);
 
-  const addressValid = address.trim().length >= 6;
+  // Never over what they have started typing, and nothing on a failed fetch:
+  // the box is there to type in either way.
+  useEffect(() => {
+    let on = true;
+    api.get<{ addresses: SavedAddress[] }>('/addresses')
+      .then(({ data }) => {
+        const mine = (data.addresses ?? []).find((a) => a.isDefault && a.city.toLowerCase() === city.toLowerCase());
+        if (!on || !mine) return;
+        const at = splitPin(mine.line);
+        setAddress((typed) => typed || [at.text, mine.landmark].filter(Boolean).join(', '));
+        setPin((typed) => typed || at.pin);
+        if (mine.phone) setPhone((typed) => typed || mine.phone!);
+      })
+      .catch(() => {});
+    return () => { on = false; };
+  }, [city]);
+
+  useEffect(() => {
+    let on = true;
+    api.get('/browse/cities').then(({ data }) => { if (on) setPlaces(data ?? []); }).catch(() => {});
+    return () => { on = false; };
+  }, []);
+
+  const addressValid = address.trim().length >= 6 && address.trim().toLowerCase() !== city.toLowerCase();
+  const pinCheck = checkPin(pin, city, places);
+
+  // Somebody used to typing it on the end of the address has given it already.
+  function leaveAddress() {
+    setTouched(true);
+    const at = splitPin(address);
+    if (at.pin && (pin === '' || pin === at.pin)) { setAddress(at.text); setPin(at.pin); }
+  }
   // Same shape the signup form enforces, for the same reason: a delivery phone
   // that can't be dialled is worse than no order.
   const phoneValid =
@@ -87,15 +133,20 @@ export function Checkout() {
     && phone.trim().length <= 20
     && phone.replace(/[^0-9]/g, '').length >= 7;
 
+  // The morning an order paid for now arrives.
+  const freshDay = () => formatDeliveryDay(deliveryMorning(new Date()), i18n.language);
+
   async function handlePlaceOrder() {
     setTouched(true);
     const shops = bill.shops.filter((shop) => shop.orderable.length > 0);
-    if (!addressValid || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
+    if (!addressValid || pinCheck.kind !== 'ok' || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
 
     setPlacing(true);
 
     const placedLots: string[] = [];
     const placedOrders: RetailOrder[] = [];
+    // Whether any of it is Fresh, which is bought for the orders paid by midnight.
+    let placedFresh = false;
     const failures: { name: string; message: string }[] = [];
     // A 409 means something on the bill moved under the shopper: a price
     // across ₹200, a fee, the stock. The bill is re-read afterwards so the next
@@ -125,13 +176,14 @@ export function Checkout() {
             // order rather than making a second one.
             idempotencyKey: line.item.purchaseKey,
           })),
-          deliveryAddress: address.trim(),
+          deliveryAddress: joinPin(address, pin),
           contactPhone: phone.trim(),
           deliveryFee: shop.deliveryFee,
           // Sent so the server charges it: it charges none to a client that does not.
           handlingFee: shop.handlingFee,
         });
         placedOrders.push(order);
+        if (shop.fresh) placedFresh = true;
         placedLots.push(...shop.orderable.map((line) => line.item.listingId));
       } catch (err: any) {
         if (err.response?.status === 409) billStale = true;
@@ -154,9 +206,9 @@ export function Checkout() {
 
     if (failures.length > 0) {
       toast.error(
-        `${placedOrders.length} of ${placedOrders.length + failures.length} shops ordered. ` +
+        `${failures.length} of ${placedOrders.length + failures.length} orders could not be placed. ` +
         `${failures.map((f) => `${f.name}: ${f.message}`).join(' ')} ` +
-        'The rest is still in your cart.',
+        'Those items are still in your cart.',
         { duration: 8000 },
       );
     }
@@ -170,12 +222,17 @@ export function Checkout() {
       user,
       placedOrders.length === 1 ? 'Your order' : `${placedOrders.length} orders`,
     );
+    const payLater = placedFresh
+      ? 'Pay from Orders before midnight and your Fresh items arrive tomorrow morning.'
+      : 'You can pay for it from Orders.';
     if (outcome === 'paid') {
-      toast.success('Paid. Your order is on its way');
+      toast.success(placedFresh
+        ? `Paid. Your Fresh order arrives ${freshDay()}, in the morning.`
+        : 'Paid. Your order is placed. Follow it in Orders.');
     } else if (outcome === 'closed') {
-      toast('Your order is placed. You can pay for it from Orders.');
+      toast(`Your order is placed. ${payLater}`, { duration: 8000 });
     } else {
-      toast.error(`${message} Your order is placed; you can pay from Orders.`, { duration: 8000 });
+      toast.error(`Your order is placed, but not paid. ${message} ${payLater}`, { duration: 8000 });
     }
     navigate('/orders');
   }
@@ -198,11 +255,25 @@ export function Checkout() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <Input
                 label="Delivery address"
-                placeholder="Flat / street, area, city, PIN"
+                placeholder="Flat or house, street, area"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
+                onBlur={leaveAddress}
+                error={touched && !addressValid ? 'Enter your full address: flat or house, street and area' : undefined}
+              />
+              <Input
+                label="PIN code"
+                placeholder="6 digits"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                value={pin}
+                onChange={(e) => setPin(pinDigits(e.target.value))}
                 onBlur={() => setTouched(true)}
-                error={touched && !addressValid ? 'Enter a full delivery address' : undefined}
+                error={pinCheck.kind === 'elsewhere'
+                  ? `${pin} is in ${pinCheck.city}, and this order is for ${city}. Change your delivery city on the home page first.`
+                  : pinCheck.kind === 'outside'
+                  ? `We don't deliver to ${pin} yet. This order can go to addresses in ${city}.`
+                  : touched && pinCheck.kind === 'incomplete' ? 'Enter the 6-digit PIN code' : undefined}
               />
               <Input
                 label="Phone"
@@ -211,7 +282,7 @@ export function Checkout() {
                 onChange={(e) => setPhone(e.target.value)}
                 onBlur={() => setTouched(true)}
                 error={touched && !phoneValid ? 'Enter a valid phone number' : undefined}
-                hint="Every shop in this order uses this to arrange delivery."
+                hint="CropBid uses this to deliver. The shop never sees it."
               />
             </div>
           </div>
@@ -239,8 +310,10 @@ export function Checkout() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 14 }}>{shop.sellerName ?? 'Seller'}</div>
-                        <div className="cb-tiny" style={{ color: LANES[shop.lane].color }}>
-                          {LANES[shop.lane].promise}
+                        <div className="cb-tiny" style={{ color: shop.fresh ? 'var(--cb-forest)' : LANES[shop.lane].color }}>
+                          {shop.fresh
+                            ? `Pay before midnight: arrives ${freshDay()}, in the morning`
+                            : LANES[shop.lane].promise}
                         </div>
                       </div>
                       {shop.orderable.length > 0 && shop.deliveryFee !== null && (
@@ -265,12 +338,12 @@ export function Checkout() {
                           <div style={{ width: 48, height: 48, borderRadius: 8, overflow: 'hidden', background: 'var(--cb-paper-2)', flexShrink: 0 }}>
                             {image
                               ? <img src={image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 20 }}>🌾</div>}
+                              : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 20 }}>{line.item.fresh?.emoji ?? '🌾'}</div>}
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 500, fontSize: 14 }}>{line.item.cropName}</div>
+                            <div style={{ fontWeight: 500, fontSize: 14 }}>{cropNames(line.item, i18n.language).name}</div>
                             <div className="cb-tiny" style={{ color: 'var(--cb-ink-3)' }}>
-                              {formatWeight(line.quantity)} · {formatCurrency(pricePerKg(line.price, line.unit), line.item.currency)}/kg
+                              {formatWeight(line.quantity, line.item.fresh?.liquid)} · {formatCurrency(pricePerKg(line.price, line.unit), line.item.currency)}/{soldBy(line.item.fresh)}
                             </div>
                             {line.problem && (
                               <div className="cb-tiny" style={{ color: 'var(--cb-ember)', marginTop: 2 }}>
@@ -306,6 +379,7 @@ export function Checkout() {
               rules={bill.rules}
               excludedCount={blocked}
               orderCount={bill.orderCount}
+              freshOnly={bill.freshOnly}
             />
           )}
 

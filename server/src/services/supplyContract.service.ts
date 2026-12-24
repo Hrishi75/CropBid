@@ -68,7 +68,7 @@ export async function proposeContract(buyerId: string, input: ProposeInput) {
     where: { id: input.listingId },
     include: { farmer: { select: { userId: true, sellerType: true } } },
   });
-  if (!listing || listing.status !== 'ACTIVE' || listing.isRequirementFill) {
+  if (!listing || listing.status !== 'ACTIVE' || listing.isRequirementFill || listing.freshKey) {
     throw new ApiError(404, 'That lot is not on the market any more');
   }
   if (listing.farmer.userId === buyerId) throw new ApiError(400, 'You cannot contract with yourself');

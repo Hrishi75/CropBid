@@ -573,6 +573,18 @@ model Listing {
   supplyContractId String?
   supplyContract   SupplyContract? @relation(fields: [supplyContractId], references: [id], onDelete: SetNull)
 
+  // --- CropBid's own Fresh items (services/fresh.service.ts) ---
+  // Which item of the Fresh list this is (utils/freshCatalogue.ts). Null on
+  // every other lot, and `freshKey: null` is how the trade market leaves these
+  // out: they are sold to homes only, never bid on.
+  freshKey     String?
+  // The most of it CropBid will take in one day. remainingQuantity is put
+  // back to this at midnight in India, because each day's orders are a new
+  // buying run at the mandi.
+  freshDailyKg Float?
+  // The day in India remainingQuantity is counting down for, "2026-12-24".
+  freshDay     String?
+
   // Dates
   harvestDate DateTime? // When the crop was/will be harvested
   expiryDate  DateTime? // When this listing expires
@@ -612,6 +624,10 @@ model Listing {
   transactions     Transaction[]
   negotiations     Negotiation[]
   requirementOffer RequirementOffer? // Set when this listing is a requirement fill
+
+  // One listing per Fresh item per city. Postgres treats nulls as different, so
+  // this binds nothing on ordinary lots.
+  @@unique([farmerId, location, freshKey])
 }
 
 // =============================================================================
@@ -2040,4 +2056,17 @@ model OfferBroadcast {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// A PIN code CropBid delivers to homes in, and the city whose round goes there
+/// (services/deliveryArea.service). Kept at Admin → Delivery areas. The key is
+/// the code itself: no door is on two rounds.
+model DeliveryPin {
+  pin       String   @id
+  city      String
+  /// For the admin reading the list. Never sent to a shopper.
+  area      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([city])
 }

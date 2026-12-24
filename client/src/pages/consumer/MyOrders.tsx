@@ -22,6 +22,7 @@
 // =============================================================================
 
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
@@ -30,11 +31,13 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ArrowIcon } from '../../components/ui/Brand';
 import { useAuth } from '../../context/AuthContext';
-import { formatCurrency } from '../../utils/currency';
+import { formatExact as formatCurrency } from '../../utils/currency';
 import { cropImageFor } from '../../utils/cropImages';
 import { formatWeight, toKg } from '../../utils/units';
 import { sellerDisplayName } from '../../utils/partner';
-import { ORDER_STAGE } from './orderStage';
+import { cropNames } from '../../utils/fresh';
+import { deliveryMorning, formatDeliveryDay } from '../../utils/freshWindow';
+import { ORDER_STAGE, freshDueOn } from './orderStage';
 import { payRetailOrders } from './payRetailOrders';
 import api from '../../lib/axios';
 import type { RetailOrderSummary, Transaction } from '../../types';
@@ -110,7 +113,7 @@ function Thumb({ order, size }: { order: Transaction; size: number }) {
     <div style={{ width: size, height: size, borderRadius: 8, overflow: 'hidden', background: 'var(--cb-paper-2)', flexShrink: 0 }}>
       {image
         ? <img src={image} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: size * 0.43 }}>🌾</div>}
+        : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: size * 0.43 }}>{order.listing?.fresh?.emoji ?? '🌾'}</div>}
     </div>
   );
 }
@@ -123,7 +126,8 @@ function SingleOrderCard({ order, shopOrder, viewerId }: {
   /** Whose list this is, so a cancellation can say who called it off. */
   viewerId?: string;
 }) {
-  const stage = ORDER_STAGE(order);
+  const { i18n } = useTranslation();
+  const stage = ORDER_STAGE(order, freshDueOn(order, i18n.language));
   const kg = orderedKg(order);
   // Which shop it came from. The storefront is organised by shop, so an order
   // that cannot name its own is the one place the thread breaks, and it is
@@ -141,13 +145,13 @@ function SingleOrderCard({ order, shopOrder, viewerId }: {
 
       <div className="cn-order-main">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-          <span style={{ fontWeight: 500 }}>{order.listing?.cropName}</span>
+          <span style={{ fontWeight: 500 }}>{order.listing && cropNames(order.listing, i18n.language).name}</span>
           <span className="cb-mono cb-tiny" style={{ color: 'var(--cb-ink-3)' }}>
             #{order.id.slice(-6).toUpperCase()}
           </span>
         </div>
         <div className="cb-tiny" style={{ color: 'var(--cb-ink-3)', marginTop: 2 }}>
-          {kg != null ? formatWeight(kg) : ''}
+          {kg != null ? formatWeight(kg, order.listing?.fresh?.liquid) : ''}
           {seller ? ` · ${seller}` : ''}
           {' · '}{shortDate(order.createdAt)}
         </div>
@@ -188,6 +192,7 @@ function ShopOrderCard({ shopOrder, items, viewerId }: {
   /** Whose list this is, so a cancellation can say who called it off. */
   viewerId?: string;
 }) {
+  const { i18n } = useTranslation();
   const [first] = items;
   const seller = sellerDisplayName(first.listing?.farmer) ?? 'Shop order';
   const cancelled = shopOrder.cancelledAt != null;
@@ -234,7 +239,7 @@ function ShopOrderCard({ shopOrder, items, viewerId }: {
       </Link>
 
       {items.map((o, i) => {
-        const stage = ORDER_STAGE(o);
+        const stage = ORDER_STAGE(o, freshDueOn(o, i18n.language));
         const kg = orderedKg(o);
         return (
           <Link
@@ -248,9 +253,9 @@ function ShopOrderCard({ shopOrder, items, viewerId }: {
           >
             <Thumb order={o} size={40} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14 }}>{o.listing?.cropName}</div>
+              <div style={{ fontSize: 14 }}>{o.listing && cropNames(o.listing, i18n.language).name}</div>
               <div className="cb-tiny" style={{ color: 'var(--cb-ink-3)' }}>
-                {kg != null ? formatWeight(kg) : ''}
+                {kg != null ? formatWeight(kg, o.listing?.fresh?.liquid) : ''}
                 {/* Payment and cancellation are the shop order's, said once in
                     the header; an item only carries its own delivery stage. */}
                 {!awaitingPayment && !cancelled && (
@@ -276,6 +281,7 @@ function unpaidShopOrders(groups: OrderGroup[]): RetailOrderSummary[] {
 }
 
 export function MyOrders() {
+  const { i18n } = useTranslation();
   const { user } = useAuth();
   const [orders, setOrders] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -292,6 +298,7 @@ export function MyOrders() {
 
   const groups = groupOrders(orders);
   const owed = unpaidShopOrders(groups);
+  const owesFresh = groups.some((g) => g.shopOrder && owed.includes(g.shopOrder) && g.items.some((o) => o.listing?.fresh));
   const owedTotal = Math.round(owed.reduce((sum, o) => sum + o.totalAmount, 0) * 100) / 100;
 
   async function payAll() {
@@ -301,7 +308,11 @@ export function MyOrders() {
       user,
       owed.length === 1 ? 'Your order' : `${owed.length} orders`,
     );
-    if (outcome === 'paid') toast.success('Paid. Your order is on its way');
+    if (outcome === 'paid') {
+      toast.success(owesFresh
+        ? `Paid. Your Fresh order arrives ${formatDeliveryDay(deliveryMorning(new Date()), i18n.language)}, in the morning.`
+        : 'Paid. Your order is placed.');
+    }
     if (outcome === 'failed') toast.error(message ?? 'Payment did not go through');
     await load();
     setPaying(false);
@@ -333,8 +344,10 @@ export function MyOrders() {
             </div>
             <div className="cb-tiny" style={{ color: 'var(--cb-ink-3)', marginTop: 2 }}>
               {owed.length === 1 ? '1 order is' : `${owed.length} orders are`} waiting for payment
-              {owed.length > 1 ? ', paid together in one go' : ''}. The shop only gets your address
-              and number once it is paid.
+              {owed.length > 1 ? ', paid together in one go' : ''}.{' '}
+              {owesFresh
+                ? 'Fresh items paid for before midnight arrive tomorrow morning.'
+                : 'CropBid delivers it. The shop only sees your name.'}
             </div>
           </div>
           <Button loading={paying} onClick={payAll}>

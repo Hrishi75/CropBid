@@ -286,7 +286,6 @@ function ShelfCard({ listing, onGuestAdd }: { listing: Listing; onGuestAdd: (ite
               pack={pack}
               max={listing.remainingQuantity}
               size="sm"
-              showUnit={false}
               onEmpty={() => remove(listing.id)}
             />
           </View>

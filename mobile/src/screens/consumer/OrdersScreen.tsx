@@ -62,7 +62,10 @@ import {
 import { errorMessage } from '../../api/client';
 import { Alert } from '../../lib/alert';
 import type { DeliveryStatus, RetailOrderSummary, Transaction } from '../../api/types';
-import { money, timeAgo, unitLabel } from '../../lib/format';
+import { amountLabel, cropNames } from '../../lib/fresh';
+import { deliveryMorning, formatDeliveryDay, morningPassed } from '../../lib/freshWindow';
+import { exactMoney, timeAgo } from '../../lib/format';
+import { whatsAppCropBid } from '../../lib/support';
 import { colors, design, font, radius, spacing } from '../../theme';
 
 /**
@@ -110,12 +113,15 @@ function groupOrders(orders: Transaction[]): OrderGroup[] {
   return groups;
 }
 
+// CropBid's own order (lib/fresh), rather than a shop's or a farm's.
+const isFresh = (items: Transaction[]) => items.some((o) => o.listing?.fresh != null);
+
 const awaitingPayment = (g: OrderGroup) => g.items.some((o) => o.paymentStatus === 'AWAITING_PAYMENT');
 
 export default function OrdersScreen() {
   const insets = useSafeAreaInsets();
   const nav = useNavigation<any>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
 
   const [orders, setOrders] = useState<Transaction[]>([]);
@@ -143,6 +149,7 @@ export default function OrdersScreen() {
   // Shop orders still owed. Orders from before shop orders existed are left
   // out: the server pays those one by one, and none are placed any more.
   const owed = groups.filter((g) => g.shopOrder && !g.shopOrder.paidAt && awaitingPayment(g));
+  const owesFresh = owed.some((g) => isFresh(g.items));
   const owedTotal = Math.round(owed.reduce((sum, g) => sum + g.shopOrder!.totalAmount, 0) * 100) / 100;
 
   const noPayments = paymentsOff(useRetailRules().rules);
@@ -152,7 +159,7 @@ export default function OrdersScreen() {
     try {
       setPayment(await createRetailPayment(owed.map((g) => g.shopOrder!.id)));
     } catch (e) {
-      Alert.alert(t('Could not start the payment'), errorMessage(e, 'Try again in a moment.'));
+      Alert.alert(t('Could not start the payment'), errorMessage(e, t('Try again in a moment.')));
     } finally {
       setOpening(false);
     }
@@ -188,12 +195,14 @@ export default function OrdersScreen() {
         {owed.length > 0 ? (
           <View style={styles.oweSlot}>
             <View style={styles.owe}>
-              <Text style={styles.oweTitle}>{money(owedTotal, owed[0].shopOrder!.currency)} {t('to pay')}</Text>
+              <Text style={styles.oweTitle}>{exactMoney(owedTotal, owed[0].shopOrder!.currency)} {t('to pay')}</Text>
               <Text style={styles.oweBody}>
                 {owed.length === 1
                   ? t('1 order is waiting for payment.')
                   : `${owed.length} ${t('orders are waiting for payment, paid together in one go.')}`}{' '}
-                {t('CropBid delivers it. The shop only sees your name.')}
+                {owesFresh
+                  ? t('Fresh items paid for before midnight arrive tomorrow morning.')
+                  : t('CropBid delivers it. The shop only sees your name.')}
               </Text>
               <PressScale
                 onPress={opening || noPayments ? undefined : payOwed}
@@ -201,7 +210,7 @@ export default function OrdersScreen() {
                 cardStyle={[styles.oweBtn, (opening || noPayments) && { opacity: 0.6 }]}
               >
                 <Text style={styles.oweBtnText}>
-                  {noPayments ? t('Payment opens soon') : opening ? t('Opening…') : `${t('Pay')} ${money(owedTotal, owed[0].shopOrder!.currency)}`}
+                  {noPayments ? t('Payment opens soon') : opening ? t('Opening…') : `${t('Pay')} ${exactMoney(owedTotal, owed[0].shopOrder!.currency)}`}
                 </Text>
               </PressScale>
             </View>
@@ -237,7 +246,9 @@ export default function OrdersScreen() {
         verify={verifyRetailPayment}
         onPaid={() => {
           setPayment(null);
-          Alert.alert(t('Paid'), t('Your order is on its way.'));
+          Alert.alert(t('Paid'), owesFresh
+            ? t('Your Fresh order arrives {{day}}, in the morning.', { day: formatDeliveryDay(deliveryMorning(new Date()), i18n.language) })
+            : t('Your order is placed. Follow it in Orders.'));
           void load();
         }}
         onClose={(err) => {
@@ -271,8 +282,16 @@ function placedOn(iso: string): string {
 }
 
 function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { shopOrder, items } = group;
+  const fresh = isFresh(items);
+  // The morning a paid Fresh order is due. Nothing once it has gone by: the
+  // card then says only what it knows, that it is still being packed.
+  const paidAt = shopOrder?.paidAt ? new Date(shopOrder.paidAt) : null;
+  const dueOn = fresh && paidAt && !morningPassed(paidAt, new Date())
+    ? formatDeliveryDay(deliveryMorning(paidAt), i18n.language)
+    : null;
+  const nameOf = (o: Transaction) => (o.listing ? cropNames(o.listing, i18n.language).name : null);
   const [first] = items;
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -298,7 +317,9 @@ function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => v
       t('Cancel this order?'),
       items.length > 1
         ? `${t('This cancels all')} ${items.length} ${t('items in it, not just one: they come in one delivery.')}`
-        : t('The shop is told, and the stock goes back on their shelf.'),
+        : fresh
+          ? t('We take it off the morning round.')
+          : t('The shop is told, and the stock goes back on their shelf.'),
       [
         { text: t('Keep it'), style: 'cancel' },
         { text: t('Cancel order'), style: 'destructive', onPress: () => void doCancel() },
@@ -311,7 +332,7 @@ function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => v
     try {
       await cancelRetailOrder(shopOrder!.id);
     } catch (e) {
-      Alert.alert(t('Could not cancel'), errorMessage(e, 'Try again in a moment.'));
+      Alert.alert(t('Could not cancel'), errorMessage(e, t('Try again in a moment.')));
     } finally {
       setCancelling(false);
       onChanged();
@@ -325,7 +346,7 @@ function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => v
     try {
       await Promise.all(delivered.map((o) => updateDeliveryStatus(o.id, 'CONFIRMED')));
     } catch (e) {
-      Alert.alert(t('Could not confirm'), errorMessage(e, 'Try again in a moment.'));
+      Alert.alert(t('Could not confirm'), errorMessage(e, t('Try again in a moment.')));
     } finally {
       setConfirming(false);
       onChanged();
@@ -343,15 +364,15 @@ function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => v
           </Mono>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={styles.amount}>{money(amount, first.currency)}</Text>
+          <Text style={styles.amount}>{exactMoney(amount, first.currency)}</Text>
           {shopOrder ? (
             <Text style={styles.feeNote}>
               {[
                 shopOrder.deliveryFee > 0
-                  ? `${t('incl.')} ${money(shopOrder.deliveryFee, shopOrder.currency)} ${t('delivery')}`
+                  ? `${t('incl.')} ${exactMoney(shopOrder.deliveryFee, shopOrder.currency)} ${t('delivery')}`
                   : t('Free delivery'),
                 (shopOrder.handlingFee ?? 0) > 0
-                  ? `${money(shopOrder.handlingFee!, shopOrder.currency)} ${t('handling')}`
+                  ? `${exactMoney(shopOrder.handlingFee!, shopOrder.currency)} ${t('handling')}`
                   : null,
               ].filter(Boolean).join(' · ')}
             </Text>
@@ -390,18 +411,22 @@ function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => v
             <View key={o.id} style={styles.itemRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.itemName} numberOfLines={1}>
-                  {o.listing?.cropName ?? t('Item')}
-                  {qty != null && unit ? <Text style={styles.itemQty}>{`  ${qty} ${unitLabel(unit)}`}</Text> : null}
+                  {nameOf(o) ?? t('Item')}
+                  {qty != null && unit ? <Text style={styles.itemQty}>{`  ${amountLabel(qty, unit, o.listing?.fresh)}`}</Text> : null}
                 </Text>
                 {/* Before it is paid, nothing is being packed, so no stage. */}
                 {!unpaid ? (
                   <View style={styles.itemStage}>
                     <View style={[styles.dot, { backgroundColor: stage.tone }]} />
-                    <Text style={styles.stage}>{t(stage.label)}</Text>
+                    <Text style={styles.stage}>
+                      {dueOn && o.deliveryStatus === 'PENDING'
+                        ? t('Arrives {{day}}, in the morning', { day: dueOn })
+                        : t(stage.label)}
+                    </Text>
                   </View>
                 ) : null}
               </View>
-              {items.length > 1 ? <Text style={styles.itemAmount}>{money(o.totalAmount, o.currency)}</Text> : null}
+              {items.length > 1 ? <Text style={styles.itemAmount}>{exactMoney(o.totalAmount, o.currency)}</Text> : null}
             </View>
           );
         })}
@@ -423,8 +448,10 @@ function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => v
         <View style={styles.arrived}>
           <Text style={styles.arrivedTitle}>{t('Did it arrive?')}</Text>
           <Text style={styles.arrivedBody}>
-            {t('CropBid has marked')} {delivered.map((o) => o.listing?.cropName ?? t('an item')).join(', ')}{' '}
-            {t('as delivered. Confirm only once you have it: this is what tells us the shop can be paid.')}
+            {t('CropBid has marked')} {delivered.map((o) => nameOf(o) ?? t('an item')).join(', ')}{' '}
+            {fresh
+              ? t('as delivered. Confirm once you have it.')
+              : t('as delivered. Confirm only once you have it: this is what tells us the shop can be paid.')}
           </Text>
           <PressScale
             onPress={confirming ? undefined : confirmArrived}
@@ -438,6 +465,13 @@ function OrderCard({ group, onChanged }: { group: OrderGroup; onChanged: () => v
             </Text>
           </PressScale>
         </View>
+      ) : null}
+
+      {/* CropBid sold it, so CropBid is who to tell. */}
+      {fresh && !unpaid && !cancelled ? (
+        <PressScale onPress={() => whatsAppCropBid(`${t('order')} ${shopOrder!.id.slice(-6).toUpperCase()}`)} scaleTo={0.98}>
+          <Text style={styles.help}>{t('Something not right? WhatsApp CropBid')}</Text>
+        </PressScale>
       ) : null}
     </View>
   );
@@ -513,6 +547,7 @@ const styles = StyleSheet.create({
   amount: { fontFamily: font.sansSemi, fontSize: 16, color: design.ink },
 
   feeNote: { fontFamily: font.sans, fontSize: 11.5, color: design.ink3, marginTop: 2 },
+  help: { fontFamily: font.sansSemi, fontSize: 13, color: colors.forest, marginTop: spacing.md },
   stageRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm },
   dot: { width: 8, height: 8, borderRadius: 999 },
   stage: { fontFamily: font.sansMed, fontSize: 13, color: design.ink2 },

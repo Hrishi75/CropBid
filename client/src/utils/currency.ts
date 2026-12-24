@@ -26,3 +26,18 @@ export function formatCurrency(amount: number, currency: string = 'INR'): string
     maximumFractionDigits: 0,
   }).format(amount);
 }
+
+/**
+ * The same, to the paisa when there is one: "₹28", "₹13.50". For anything a
+ * household is charged, where ₹13.50 shown as "₹14" is a wrong bill.
+ */
+export function formatExact(amount: number, currency: string = 'INR'): string {
+  const config = CURRENCY_CONFIG[currency] || CURRENCY_CONFIG.INR;
+  const paise = Math.round(amount * 100) % 100 !== 0;
+  return new Intl.NumberFormat(config.locale, {
+    style: 'currency',
+    currency: config.currency,
+    minimumFractionDigits: paise ? 2 : 0,
+    maximumFractionDigits: paise ? 2 : 0,
+  }).format(amount);
+}

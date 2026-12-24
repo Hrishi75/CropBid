@@ -38,6 +38,8 @@ export function getNavSections(role: Role | undefined, pendingCounts?: PendingCo
           { label: 'Partners', path: '/admin/partners' },
           { label: 'Listings', path: '/admin/listings' },
           { label: 'Transactions', path: '/admin/transactions' },
+          { label: 'Fresh', path: '/admin/fresh' },
+          { label: 'Delivery areas', path: '/admin/delivery-areas' },
           { label: 'Leads', path: '/admin/enquiries' },
           { label: 'Business credit', path: '/admin/credit' },
           { label: 'Seeds & fertiliser', path: '/admin/inputs' },
