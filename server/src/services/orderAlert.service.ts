@@ -20,8 +20,10 @@
 
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
-import { sendNewOrderEmail } from './email.service';
-import { notifyAdminsDealClosed } from './notification.helpers';
+import { sendFreshOrderEmail, sendNewOrderEmail } from './email.service';
+import { notifyAdminsDealClosed, notifyAdminsFreshOrder } from './notification.helpers';
+import { HOUSE_USER_ID } from '../utils/house';
+import { istDay, shiftDay } from '../utils/istDay';
 
 // How the order was struck — the platform reads these very differently, so the
 // email says which one it was rather than making them all look the same.
@@ -104,5 +106,52 @@ export async function alertNewOrder(bidId: string, channel: OrderChannel): Promi
     });
   } catch (err) {
     console.error(`Failed to email the new-order alert for bid ${bidId}:`, err);
+  }
+}
+
+// =============================================================================
+// Fresh orders, once they are paid
+// =============================================================================
+// CropBid sells these itself, so the alert is different in both halves. It
+// goes out when the order is PAID, because an unpaid one is not bought at the
+// mandi and there is nothing to do about it. And it is one message for the
+// order, not one per item: fifteen vegetables are one bag.
+export async function alertFreshOrders(retailOrderIds: string[]): Promise<void> {
+  try {
+    const orders = await prisma.retailOrder.findMany({
+      where: { id: { in: retailOrderIds }, sellerId: HOUSE_USER_ID, paidAt: { not: null }, cancelledAt: null },
+      include: {
+        buyer: { select: { name: true, phone: true } },
+        transactions: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            listing: { select: { cropName: true, location: true } },
+            bid: { select: { quantity: true, deliveryAddress: true, contactPhone: true } },
+          },
+        },
+      },
+    });
+    for (const o of orders) {
+      const deliverOn = shiftDay(istDay(o.paidAt!), 1);
+      const items = o.transactions.map((t) => `${t.listing.cropName} ${Number(t.bid.quantity.toFixed(3))} kg`).join(', ');
+      // Each city is its own round, so the alert says which one it joins.
+      const city = o.transactions[0]?.listing.location ?? '';
+      void notifyAdminsFreshOrder(o.buyer.name, items, o.totalAmount, deliverOn, city, o.id)
+        .catch((err) => console.error(`Fresh order notification failed for ${o.id}:`, err));
+      const bid = o.transactions[0]?.bid;
+      await sendFreshOrderEmail(config.orderAlertEmail, {
+        reference: o.id.slice(-6).toUpperCase(),
+        deliverOn,
+        city,
+        items,
+        totalAmount: o.totalAmount,
+        buyerName: o.buyer.name,
+        buyerPhone: bid?.contactPhone || o.buyer.phone,
+        deliveryAddress: bid?.deliveryAddress ?? null,
+        adminUrl: `${config.clientUrl}/admin/fresh?day=${deliverOn}&city=${encodeURIComponent(city)}`,
+      });
+    }
+  } catch (err) {
+    console.error('Failed to send a Fresh order alert:', err);
   }
 }

@@ -5,6 +5,8 @@
 // to send contextual notifications at key lifecycle events.
 // =============================================================================
 
+import { isHouse } from '../utils/house';
+import { dayLabel } from '../utils/istDay';
 import { createNotification, pushNotification } from './notification.service';
 import { prisma } from '../lib/prisma';
 import { hasPayoutDetails } from './payoutDetails';
@@ -324,6 +326,50 @@ export async function notifyAdminsRetailOverpaid(
   );
 }
 
+// Fresh orders that have just been paid for. Paid, not placed: that is the
+// moment CropBid owes somebody vegetables (fresh.service).
+export async function notifyAdminsFreshOrder(
+  buyerName: string,
+  items: string,
+  amount: number,
+  deliverOn: string,
+  city: string,
+  retailOrderId: string,
+) {
+  const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
+  await Promise.all(
+    admins.map((admin) =>
+      createNotification({
+        userId: admin.id,
+        type: 'FRESH_ORDER',
+        title: `Fresh order, ${city}, ${dayLabel(deliverOn)}: ₹${amount.toLocaleString('en-IN')}`,
+        message: `${buyerName}: ${items}`,
+        data: { freshDay: deliverOn, freshCity: city, retailOrderId },
+      }).catch(() => {}),
+    ),
+  );
+}
+
+// One message for the whole order, because it is one bag at one door.
+export async function notifyFreshOrderMoved(
+  buyerId: string,
+  to: 'IN_TRANSIT' | 'DELIVERED',
+  itemCount: number,
+  retailOrderId: string,
+  transactionId: string,
+) {
+  const items = `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
+  await createNotification({
+    userId: buyerId,
+    type: 'DELIVERY_UPDATE',
+    title: to === 'IN_TRANSIT' ? 'Your Fresh order is on the way' : 'Your Fresh order was delivered',
+    message: to === 'IN_TRANSIT'
+      ? `CropBid is bringing your ${items} this morning.`
+      : `${items} delivered. Open your orders and tell us it arrived.`,
+    data: { transactionId, retailOrderId, status: to },
+  });
+}
+
 // A shop order called off before dispatch. The other side is told: the shop
 // when a shopper cancels, so it stops packing, and the shopper when a shop
 // cannot fulfil, with the reason it gave.
@@ -406,7 +452,8 @@ export async function notifyAdminsRetailRefundDue(
 // Per seller rather than one lock for the batch, because two captures for two
 // different shops have no reason to wait on each other.
 export async function notifySellersMissingPayoutDetails(sellerIds: string[]) {
-  const unique = [...new Set(sellerIds)].filter(Boolean);
+  // Not CropBid's own account: it does not owe itself a transfer.
+  const unique = [...new Set(sellerIds)].filter((id) => id && !isHouse(id));
   if (unique.length === 0) return;
 
   const profiles = await prisma.farmerProfile.findMany({

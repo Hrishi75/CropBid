@@ -5,6 +5,7 @@
 // like viewing all users, suspending accounts, and overseeing transactions.
 // =============================================================================
 
+import { HOUSE_PROFILE_ID, HOUSE_USER_ID, isHouse } from '../utils/house';
 import { buyerPayable, buyerPaysFreight } from '../utils/freight';
 import { FEES_WHERE, GMV_WHERE, PLATFORM_FEE_PERCENT } from './transaction.service';
 import { prisma } from '../lib/prisma';
@@ -16,6 +17,10 @@ import { hasPayoutDetails, openPayoutColumns } from './payoutDetails';
 import { checkPasswordResetVolume, checkPayoutReadVolume } from './securityAlert.service';
 import { generateTempPassword } from '../utils/tempPassword';
 import bcrypt from 'bcryptjs';
+
+// CropBid's own seller account is not a person who signed up, so no list or
+// count of users has it in.
+const NOT_HOUSE = { id: { not: HOUSE_USER_ID } };
 
 // =============================================================================
 // PLATFORM STATS — Top-level numbers for the dashboard
@@ -35,11 +40,11 @@ export async function getPlatformStats() {
     gmv,
     platformRevenue,
   ] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({ where: { role: 'FARMER' } }),
+    prisma.user.count({ where: NOT_HOUSE }),
+    prisma.user.count({ where: { role: 'FARMER', ...NOT_HOUSE } }),
     prisma.user.count({ where: { role: 'BUYER' } }),
-    prisma.listing.count({ where: { status: 'ACTIVE' } }),
-    prisma.listing.count(),
+    prisma.listing.count({ where: { status: 'ACTIVE', freshKey: null } }),
+    prisma.listing.count({ where: { freshKey: null } }),
     prisma.bid.count(),
     prisma.transaction.count(),
     prisma.transaction.count({ where: { paymentStatus: 'ESCROW' } }),
@@ -93,7 +98,7 @@ export function phoneSearchDigits(search: string): string | null {
 }
 
 export async function getUsers(search?: string, role?: string, limit = 20, offset = 0) {
-  const where: any = {};
+  const where: any = { ...NOT_HOUSE };
 
   if (search) {
     where.OR = [
@@ -160,8 +165,8 @@ export async function getUsers(search?: string, role?: string, limit = 20, offse
 export async function getUserSummary(now = new Date()) {
   const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const [roles, newLast7Days] = await Promise.all([
-    prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
-    prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
+    prisma.user.groupBy({ by: ['role'], where: NOT_HOUSE, _count: { _all: true } }),
+    prisma.user.count({ where: { createdAt: { gte: weekAgo }, ...NOT_HOUSE } }),
   ]);
   const byRole = { CONSUMER: 0, FARMER: 0, BUYER: 0, ADMIN: 0 };
   for (const r of roles) byRole[r.role] = r._count._all;
@@ -285,7 +290,8 @@ export async function getUserDetail(userId: string) {
 // LIST ALL LISTINGS — Admin view with filters
 // =============================================================================
 export async function getAllListings(status?: string, limit = 20, offset = 0) {
-  const where: any = {};
+  // CropBid's own Fresh items have their own page (Admin → Fresh).
+  const where: any = { freshKey: null };
   if (status) where.status = status;
 
   const [listings, total] = await Promise.all([
@@ -640,6 +646,10 @@ export async function deleteUser(userId: string, actingAdminId: string) {
   if (userId === actingAdminId) {
     throw new ApiError(400, 'You cannot delete your own admin account');
   }
+  // Its listings cascade with it: every Fresh price, gone in one press.
+  if (isHouse(userId)) {
+    throw new ApiError(403, "This is CropBid's own Fresh account and cannot be deleted");
+  }
 
   return prisma.$transaction(async (tx) => {
     // THE LOCK COMES FIRST, AND IT IS WHAT MAKES THE CHECK MEAN ANYTHING.
@@ -978,7 +988,8 @@ export async function listPartnerApplications(status?: string, kind?: string, li
 
   const [sellers, buyers] = await Promise.all([
     kind === 'BUYER' ? [] : prisma.farmerProfile.findMany({
-      where: statusFilter,
+      // CropBid's own account never applied to anybody.
+      where: { ...statusFilter, id: { not: HOUSE_PROFILE_ID } },
       include: { user: APPLICANT_FIELDS },
       orderBy: { submittedAt: 'asc' },
       take: CAP,
@@ -1014,7 +1025,7 @@ export async function listPartnerApplications(status?: string, kind?: string, li
 // across both tables.
 export async function getPartnerCounts() {
   const [sellerGroups, buyerGroups] = await Promise.all([
-    prisma.farmerProfile.groupBy({ by: ['status'], _count: { _all: true } }),
+    prisma.farmerProfile.groupBy({ by: ['status'], where: { id: { not: HOUSE_PROFILE_ID } }, _count: { _all: true } }),
     prisma.buyerProfile.groupBy({ by: ['status'], _count: { _all: true } }),
   ]);
   const counts: Record<string, number> = {};
@@ -1364,6 +1375,9 @@ export async function reviewPartnerApplication(input: ReviewInput) {
 // "N items" is the whole queue rather than however many fit on one page.
 const AWAITING_TRANSPORT = {
   shipment: null,
+  // CropBid's own Fresh orders go out on its own morning round, worked from
+  // Admin → Fresh. There is no carrier to book.
+  farmerId: { not: HOUSE_USER_ID },
   // A cancelled or refunded deal is not freight waiting to move. CANCELLED is a
   // shop order called off before payment (§3d); leaving it out made every
   // cancelled household lot sit in this queue for good.

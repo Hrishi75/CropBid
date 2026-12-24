@@ -5,10 +5,14 @@
 // tonne), and the direct-purchase API takes its quantity in that same unit. A
 // shopper buying "1" of a quintal-denominated lot would be ordering 100 kg, so
 // nothing here counts in listing units where a household pack exists: a packed
-// lot steps in PACKS ("2 × 500 g") and converts on the way out, exactly as the
-// storefront card and the listing screen's buy bar already do. Only a bulk-only
-// crop with no pack (cotton, maize) is stepped by its own unit, and then the
-// step size is scaled per unit rather than being a flat 1.
+// lot moves by one PACK and converts on the way out, and the pill reads the
+// weight in the basket ("1.5 kg"), because "3 500 g" reads as three and a half
+// kilos. Only a bulk-only crop with no pack (cotton, maize) is stepped by its own
+// unit, and then the step size is scaled per unit rather than being a flat 1.
+//
+// THE PACK IS THE STEP, NOT WHAT THE AMOUNT IS COUNTED IN. The sizes on offer are
+// not multiples of it: paneer comes in 200 g and 500 g. Counted in whole packs,
+// 500 g read as "600 g" while the bill charged for 500.
 //
 // Floating point is the real hazard here: 0.1 + 0.2 is 0.30000000000000004, and
 // that number would go on to be multiplied by a price and sent as an order
@@ -21,6 +25,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CartPack } from '../context/CartContext';
 import type { Unit } from '../api/types';
+import { weightLabel } from '../lib/catalog';
 import { unitLabel } from '../lib/format';
 import { colors, design, font } from '../theme';
 
@@ -28,15 +33,18 @@ import { colors, design, font } from '../theme';
 // by an amount a household actually thinks in. Only reached by pack-less lots.
 const STEP: Record<Unit, number> = { KG: 0.5, QUINTAL: 0.05, TONNE: 0.005 };
 
-/** How much `count` packs comes to in the LISTING's own unit — what the order carries. */
-export function packQuantity(pack: CartPack, count: number): number {
-  const kgPerUnit = pack.kg / pack.units;
-  return Number((count * pack.kg).toFixed(3)) / kgPerUnit;
+// Quantities are floats, so a comparison with stock allows for the dust.
+const DUST = 1e-9;
+
+/** A stored quantity in kilograms, to the gram. */
+function inKg(pack: CartPack, quantity: number): number {
+  return Number((quantity * (pack.kg / pack.units)).toFixed(3));
 }
 
-/** How many whole packs a stored quantity represents. Never less than one. */
-export function packCount(pack: CartPack, quantity: number): number {
-  return Math.max(1, Math.round(quantity / pack.units));
+/** One pack more or less, in the LISTING's own unit. Never below one pack. */
+function movePack(pack: CartPack, quantity: number, delta: number): number {
+  const kg = Math.max(pack.kg, inKg(pack, quantity) + delta * pack.kg);
+  return Number(kg.toFixed(3)) / (pack.kg / pack.units);
 }
 
 /** What one tap of + or − moves, in listing units. */
@@ -61,27 +69,25 @@ interface Props {
   size?: 'sm' | 'md';
   /** Lets the smallest step remove the row instead of clamping at one step. */
   onEmpty?: () => void;
-  /** Whether the pill spells out what it is counting. A 150px card has no room. */
-  showUnit?: boolean;
 }
 
 export function QuantityStepper({
-  value, onChange, unit, pack, max, size = 'md', onEmpty, showUnit = true,
+  value, onChange, unit, pack, max, size = 'md', onEmpty,
 }: Props) {
   const step = stepFor(pack, unit);
-  // What the number on the pill means, and what the label beside it reads.
-  const shown = pack ? packCount(pack, value) : value;
+  // What one step is, and what is in the basket.
   const label = pack ? pack.label : unitLabel(unit);
+  const total = pack ? weightLabel(inKg(pack, value), pack.liquid) : `${value} ${label}`;
 
   // Never offer a quantity the server would reject: the floor is one step and
   // the ceiling is whatever stock is actually left.
-  const atMin = value <= step;
-  const atMax = value + step > max;
+  const atMin = value <= step + DUST;
+  const atMax = value + step > max + DUST;
 
   const move = (delta: number) => {
     if (delta < 0 && atMin) { onEmpty?.(); return; }
     const next = pack
-      ? packQuantity(pack, Math.max(1, shown + delta))
+      ? movePack(pack, value, delta)
       : Math.round(Math.max(step, value + delta * step) * 1000) / 1000;
     onChange(Math.min(next, Math.max(max, step)));
   };
@@ -100,13 +106,8 @@ export function QuantityStepper({
         <Text style={[styles.btnText, small && styles.btnTextSm]}>{atMin && onEmpty ? '🗑' : '−'}</Text>
       </Pressable>
 
-      {/* The unit stays in the accessible name even when it is not drawn —
-          "2" alone tells a screen reader nothing about what was added. */}
-      <View style={styles.valueWrap} accessible accessibilityLabel={`${shown} ${label}`}>
-        <Text style={[styles.value, small && styles.valueSm]} numberOfLines={1}>
-          {shown}
-          {showUnit ? <Text style={[styles.valueUnit, small && styles.valueUnitSm]}> {label}</Text> : null}
-        </Text>
+      <View style={styles.valueWrap} accessible accessibilityLabel={total}>
+        <Text style={[styles.value, small && styles.valueSm]} numberOfLines={1}>{total}</Text>
       </View>
 
       <Pressable
@@ -142,6 +143,4 @@ const styles = StyleSheet.create({
   valueWrap: { minWidth: 44, paddingHorizontal: 6, alignItems: 'center' },
   value: { fontFamily: font.sansBold, fontSize: 15, color: design.ink },
   valueSm: { fontSize: 13 },
-  valueUnit: { fontFamily: font.sansMed, fontSize: 12, color: design.ink3 },
-  valueUnitSm: { fontSize: 11 },
 });

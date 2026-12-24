@@ -143,6 +143,8 @@ const AdminInputs = lazyPage(() => import('../pages/admin/AdminInputs'), 'AdminI
 const AdminEquipment = lazyPage(() => import('../pages/admin/AdminEquipment'), 'AdminEquipment');
 const AdminAnalytics = lazyPage(() => import('../pages/admin/AdminAnalytics'), 'AdminAnalytics');
 const AdminCareers = lazyPage(() => import('../pages/admin/AdminCareers'), 'AdminCareers');
+const AdminFresh = lazyPage(() => import('../pages/admin/AdminFresh'), 'AdminFresh');
+const AdminDeliveryAreas = lazyPage(() => import('../pages/admin/AdminDeliveryAreas'), 'AdminDeliveryAreas');
 const AdminOffers = lazyPage(() => import('../pages/admin/AdminOffers'), 'AdminOffers');
 const FarmerAnalytics = lazyPage(() => import('../pages/farmer/FarmerAnalytics'), 'FarmerAnalytics');
 const BuyerAnalytics = lazyPage(() => import('../pages/buyer/BuyerAnalytics'), 'BuyerAnalytics');
@@ -734,6 +736,22 @@ export function AppRoutes() {
         element={
           <ProtectedRoute allowedRoles={['ADMIN']}>
             <AdminCareers />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/fresh"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AdminFresh />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/delivery-areas"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AdminDeliveryAreas />
           </ProtectedRoute>
         }
       />

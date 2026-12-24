@@ -19,7 +19,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { Mono } from './buyerKit';
-import { money } from '../lib/format';
+import { exactMoney } from '../lib/format';
 import { colors, design, font } from '../theme';
 import type { RetailRules } from '../api/types';
 
@@ -39,6 +39,8 @@ interface Props {
   excludedCount?: number;
   /** How many separate orders this bill becomes: one per shop. */
   orderCount?: number;
+  /** The whole bill is CropBid Fresh: one seller, and it is CropBid. */
+  freshOnly?: boolean;
 }
 
 function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
@@ -52,7 +54,7 @@ function Row({ label, value, muted }: { label: string; value: string; muted?: bo
 
 export function BillDetails({
   itemCount, itemsTotal, deliveryFee, shopsPayingDelivery, handlingFee, toPay, currency, rules,
-  excludedCount = 0, orderCount,
+  excludedCount = 0, orderCount, freshOnly = false,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -60,44 +62,48 @@ export function BillDetails({
       <Mono style={styles.eyebrow}>{t('BILL DETAILS')}</Mono>
 
       <Row
-        label={itemCount === 1 ? t('Items total (1 lot)') : t('Items total ({{count}} lots)', { count: itemCount })}
-        value={money(itemsTotal, currency)}
+        label={itemCount === 1 ? t('Items total (1 item)') : t('Items total ({{n}} items)', { n: itemCount })}
+        value={exactMoney(itemsTotal, currency)}
       />
       <Row
         label={shopsPayingDelivery > 1 ? t('Delivery ({{count}} shops)', { count: shopsPayingDelivery }) : t('Delivery')}
         value={deliveryFee === null
           ? t('Could not load')
-          : deliveryFee > 0 ? money(deliveryFee, currency) : t('Free')}
+          : deliveryFee > 0 ? exactMoney(deliveryFee, currency) : t('Free')}
         muted={deliveryFee === 0}
       />
       {handlingFee !== 0 ? (
         <Row
           label={orderCount != null && orderCount > 1 ? t('Handling fee ({{count}} orders)', { count: orderCount }) : t('Handling fee')}
-          value={handlingFee === null ? t('Could not load') : money(handlingFee, currency)}
+          value={handlingFee === null ? t('Could not load') : exactMoney(handlingFee, currency)}
         />
       ) : null}
 
       <View style={styles.totalRow}>
         <Mono style={styles.totalLabel}>{t('TO PAY')}</Mono>
-        <Text style={styles.totalValue}>{toPay === null ? '—' : money(toPay, currency)}</Text>
+        <Text style={styles.totalValue}>{toPay === null ? '—' : exactMoney(toPay, currency)}</Text>
       </View>
 
       {excludedCount > 0 ? (
         <Text style={styles.warn}>
           {excludedCount === 1
-            ? t('1 lot in your cart is not in this bill. See the note on it above.')
-            : t('{{count}} lots in your cart are not in this bill. See the note on them above.', { count: excludedCount })}
+            ? t('1 item in your cart is not in this bill. See the note on it above.')
+            : t('{{n}} items in your cart are not in this bill. See the note on them above.', { n: excludedCount })}
         </Text>
       ) : null}
 
       {rules ? (
         <Text style={styles.note}>
-          {t('Delivery is free on {{free}} or more from a shop, and {{fee}} per shop below that.', {
-            free: money(rules.freeDeliveryFrom, currency),
-            fee: money(rules.deliveryFee, currency),
+          {t(freshOnly
+            ? 'Delivery is free on {{free}} or more, and {{fee}} below that.'
+            : 'Delivery is free on {{free}} or more from a shop, and {{fee}} per shop below that.', {
+            free: exactMoney(rules.freeDeliveryFrom, currency),
+            fee: exactMoney(rules.deliveryFee, currency),
           })}
           {rules.handlingFee
-            ? ' ' + t('A {{fee}} handling fee applies to each shop order.', { fee: money(rules.handlingFee, currency) })
+            ? ' ' + t(freshOnly
+              ? 'A {{fee}} handling fee applies to each order.'
+              : 'A {{fee}} handling fee applies to each shop order.', { fee: exactMoney(rules.handlingFee, currency) })
             : ''}
         </Text>
       ) : null}
@@ -109,7 +115,9 @@ export function BillDetails({
       ) : null}
 
       <Text style={styles.note}>
-        {t('You pay as soon as the order is placed. Money is held by CropBid and released to the seller only once you confirm the delivery arrived.')}
+        {t(freshOnly
+          ? 'You pay as soon as the order is placed.'
+          : 'You pay as soon as the order is placed. Money is held by CropBid and released to the seller only once you confirm the delivery arrived.')}
       </Text>
     </View>
   );

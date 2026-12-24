@@ -16,6 +16,9 @@ import { prisma } from '../lib/prisma';
 import { ApiError } from '../utils/ApiError';
 import { PUBLIC_SELLER_SELECT, nameOnlySellers } from './publicSeller';
 import { parseFreightPayer } from '../utils/freight';
+import { withFresh } from '../utils/freshCatalogue';
+import { istDay } from '../utils/istDay';
+import { rollFreshDay } from './fresh.service';
 
 // --- Types for service inputs ---
 interface CreateListingInput {
@@ -181,7 +184,8 @@ export async function getListings(query: ListingsQuery) {
   // in /listings/my would put phantom lots in the farmer's own stock list.
   // getListingById deliberately does NOT filter, so deep links from a bid or
   // transaction still resolve.
-  const where: any = { isRequirementFill: false };
+  // CropBid's own Fresh items are managed at Admin → Fresh, not listed here.
+  const where: any = { isRequirementFill: false, freshKey: null };
   if (query.farmerId) where.farmerId = query.farmerId;
   if (query.status) where.status = query.status;
 
@@ -230,19 +234,28 @@ export async function getMyListings(userId: string, query: ListingsQuery) {
 // GET ONE — Single listing with full details
 // =============================================================================
 export async function getListingById(id: string) {
-  const listing = await prisma.listing.findUnique({
+  const read = () => prisma.listing.findUnique({
     where: { id },
     include: {
       farmer: { select: PUBLIC_SELLER_SELECT },
       _count: { select: { bids: true } },
     },
   });
+  let listing = await read();
+
+  // A basket re-checks its items here. Just after midnight a Fresh item that
+  // sold out yesterday is open again, and must not read as sold out until
+  // somebody happens to load the shelf.
+  if (listing?.freshKey && listing.freshDay !== istDay()) {
+    await rollFreshDay();
+    listing = await read();
+  }
 
   if (!listing) {
     throw new ApiError(404, 'Listing not found');
   }
 
-  return nameOnlySellers(listing);
+  return nameOnlySellers(withFresh(listing));
 }
 
 // =============================================================================

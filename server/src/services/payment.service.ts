@@ -27,6 +27,7 @@
 // a shop's items piecemeal and skips its delivery fee.
 // =============================================================================
 
+import { alertFreshOrders } from './orderAlert.service';
 import crypto, { randomUUID } from 'crypto';
 import { signatureMatches } from '../utils/signature';
 import Razorpay from 'razorpay';
@@ -468,7 +469,9 @@ async function markRetailPaymentCaptured(retailPaymentId: string, razorpayPaymen
         },
       });
     }
-    return { payment, overpaid, refundDue };
+    const unpaid = new Set(overpaid.map((o) => o.id));
+    const paidOrderIds = payment.orders.map((o) => o.id).filter((id) => !unpaid.has(id));
+    return { payment, overpaid, refundDue, paidOrderIds };
   });
 
   if (outcome && outcome.overpaid.length > 0) {
@@ -498,6 +501,11 @@ async function markRetailPaymentCaptured(retailPaymentId: string, razorpayPaymen
   void notifySellersMissingPayoutDetails(
     captured.orders.flatMap((o) => o.transactions.map((t) => t.farmerId)),
   ).catch(() => {});
+
+  // CropBid's own Fresh orders are bought tonight because they are paid now.
+  // Only the capture that did the paying says so: the callback and the webhook
+  // both come through here.
+  if (outcome) void alertFreshOrders(outcome.paidOrderIds);
 
   return captured;
 }

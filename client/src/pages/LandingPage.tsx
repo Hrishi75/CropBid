@@ -585,7 +585,10 @@ function HeroBanner({ onShop, board, currency, user }: { onShop: () => void; boa
           <span className="italic">{t('farmer-fair')}</span> {t('prices.')}
         </h1>
         <p className="st-banner-lede">
-          {t('Buy vegetables, fruits, grains and spices from local shops and farms near you, with today\'s real mandi price behind every pack and payment held in escrow.')}
+          {/* A household is told what it can order; everyone else, and a guest who
+              might be either, is told about the trade as well. */}
+          {user && user.role !== 'CONSUMER' ? '' : `${t('Vegetables, fruit and milk, ordered before midnight and at your door in the morning.')} `}
+          {user?.role === 'CONSUMER' ? '' : t('Farmers and buyers trade by the lot, against the public mandi rate.')}
         </p>
         <div className="st-banner-actions">
           <button type="button" className="cb-btn st-btn-cream" onClick={onShop}>
@@ -600,9 +603,8 @@ function HeroBanner({ onShop, board, currency, user }: { onShop: () => void; boa
         <div className="st-banner-ticks">
           {user?.role === 'CONSUMER' ? (
             <>
-              <span>✓ {t('Same-day from local shops')}</span>
-              <span>✓ {t('Next morning from the farm')}</span>
-              <span>✓ {t('Escrow settlement')}</span>
+              <span>✓ {t('Order until midnight')}</span>
+              <span>✓ {t('At your door by morning')}</span>
               <span>✓ {t('Live govt mandi rates')}</span>
             </>
           ) : (
@@ -985,7 +987,7 @@ type Promo = { tone: 'sage' | 'paper' | 'ember'; emoji: string; title: string; d
 // The guest funnel: what CropBid is, aimed at someone who has not joined.
 const PROMOS: Promo[] = [
   { tone: 'sage',  emoji: '🔨', title: 'Live auctions',        desc: 'Verified buyers bid in open rounds — watch prices climb in real time.', ctaLabel: 'Start bidding',  to: '/signup' },
-  { tone: 'paper', emoji: '🧺', title: 'Buy direct, no bidding', desc: 'Household packs at the farmer’s own price — a kilo of tomatoes, a litre of milk, no lot to take on.', ctaLabel: 'Shop direct', to: '/signup' },
+  { tone: 'paper', emoji: '🧺', title: 'Fresh by morning', desc: 'Vegetables, fruit and milk. Order before midnight and we bring them in the morning.', ctaLabel: 'Order Fresh', to: '/signup' },
   { tone: 'ember', emoji: '🛡️', title: 'Escrow protected',  desc: 'Money stays held on-platform and releases only when you confirm delivery.', ctaLabel: 'How it works', to: '/how-it-works' },
 ];
 
@@ -994,9 +996,9 @@ const PROMOS: Promo[] = [
 // CONSUMER with a 403, and "Shop direct" invites them to the page they are
 // already standing on. These are the three things a household actually acts on.
 const SHOPPER_PROMOS: Promo[] = [
-  { tone: 'sage',  emoji: '⚡', title: 'Need it today',      desc: 'Local shops near you already holding stock — someone brings it round the same day.', ctaLabel: 'See today\u2019s shops', to: '/#shelf' },
-  { tone: 'paper', emoji: '🌾', title: 'Straight from the farm', desc: 'Picked for your order and sent in overnight, at your door tomorrow morning.', ctaLabel: 'Browse farms', to: '/#shelf' },
-  { tone: 'ember', emoji: '📦', title: 'Your orders',        desc: 'Track what is on its way, confirm a delivery, and reorder what you bought last week.', ctaLabel: 'Go to orders', to: '/orders' },
+  { tone: 'sage',  emoji: '🧺', title: 'Fresh by morning', desc: 'Vegetables, fruit and milk. Order before midnight and we bring them in the morning.', ctaLabel: 'Order Fresh', to: '/#shelf' },
+  { tone: 'paper', emoji: '📈', title: 'Mandi rates',      desc: 'What farm produce is selling for at mandis across India.', ctaLabel: 'See the rates', to: '/rates' },
+  { tone: 'ember', emoji: '📦', title: 'Your orders',      desc: 'Track what is on its way and tell us when it arrives.', ctaLabel: 'Go to orders', to: '/orders' },
 ];
 
 function PromoTrio({ shopHref, user }: { shopHref: string; user: User | null }) {

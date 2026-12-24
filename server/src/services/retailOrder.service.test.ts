@@ -45,6 +45,15 @@ vi.mock('./notification.helpers', () => ({
   notifyAdminsRetailRefundDue: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('./orderAlert.service', () => ({ alertNewOrder: vi.fn() }));
+// The midnight reset has its own tests, on a real database (fresh.service.test).
+vi.mock('./fresh.service', () => ({ rollFreshDay: vi.fn(() => Promise.resolve()) }));
+// So does the list of PIN codes (deliveryArea.service.test).
+vi.mock('./deliveryArea.service', () => ({
+  servedPlaces: vi.fn(async () => [
+    { city: 'Nagpur', state: 'Maharashtra', lat: 21.15, lng: 79.08, radiusKm: 13, pins: ['440001'] },
+    { city: 'Wardha', state: 'Maharashtra', lat: 20.74, lng: 78.6, radiusKm: 10, pins: ['442001'] },
+  ]),
+}));
 
 import { Prisma } from '../generated/prisma/client';
 import { prisma } from '../lib/prisma';
@@ -173,7 +182,7 @@ function placedOrder(extra: Record<string, unknown> = {}) {
 const shopper = { userId: CONSUMER, role: 'CONSUMER' };
 const shop = { userId: SHOP, role: 'FARMER' };
 
-const contact = { deliveryAddress: '12 MG Road, Nagpur', contactPhone: '9876543210' };
+const contact = { deliveryAddress: '12 MG Road, Nagpur 440001', contactPhone: '9876543210' };
 
 // The fee lands in retailOrder.create; this reads it back.
 const createdOrder = () => tx.retailOrder.create.mock.calls[0][0].data;
@@ -561,6 +570,15 @@ describe('locality', () => {
     expect(tx.listing.updateMany).not.toHaveBeenCalled();
   });
 
+  // The city is only what somebody picked. The PIN code is where the bag goes.
+  it('refuses an address outside the round, and one with no PIN code', async () => {
+    const at = (deliveryAddress: string) =>
+      createRetailOrder(CONSUMER, { lines: [{ listingId: 'tomato', quantity: 1 }], ...contact, deliveryAddress });
+    await expect(at('Kothrud, Pune 411038')).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('411038') });
+    await expect(at('12 MG Road, Sitabuldi')).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('PIN code') });
+    expect(tx.retailOrder.create).not.toHaveBeenCalled();
+  });
+
   // Pune shops still hold stock after delivery there stopped. A shopper whose
   // saved city is Pune must not be able to buy it, even from a Pune shop.
   it('refuses a buyer in a city CropBid does not deliver to', async () => {
@@ -617,8 +635,8 @@ describe('cancelling a shop order', () => {
         where: { id, deliveryStatus: 'PENDING', paymentStatus: 'AWAITING_PAYMENT' },
         data: { deliveryStatus: 'CANCELLED', paymentStatus: 'CANCELLED' },
       });
-      expect(tx.listing.update).toHaveBeenCalledWith({
-        where: { id: listingId },
+      expect(tx.listing.updateMany).toHaveBeenCalledWith({
+        where: { id: listingId, OR: [{ freshKey: null }, { freshDay: expect.any(String) }] },
         data: { remainingQuantity: { increment: qty } },
       });
     }
@@ -637,8 +655,8 @@ describe('cancelling a shop order', () => {
 
     await cancelRetailOrder('order-1', shopper);
 
-    expect(tx.listing.update).toHaveBeenCalledWith({
-      where: { id: 'tomato' },
+    expect(tx.listing.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ id: 'tomato' }),
       data: { remainingQuantity: { increment: 2 } },
     });
     expect(tx.listing.updateMany).toHaveBeenCalledWith(

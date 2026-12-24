@@ -31,6 +31,7 @@
 import { prisma } from '../lib/prisma';
 import { getIO } from '../socket';
 import { pushToUser } from './push.service';
+import { isHouse } from '../utils/house';
 
 interface CreateNotificationInput {
   userId: string;
@@ -44,6 +45,10 @@ interface CreateNotificationInput {
 // CREATE & PUSH — Store in DB + push via Socket.io if user is online
 // =============================================================================
 export async function createNotification(input: CreateNotificationInput) {
+  // CropBid's own seller account has nobody to read a bell. Admins are told
+  // about its orders themselves (alertFreshOrders).
+  if (isHouse(input.userId)) return null;
+
   const notification = await prisma.notification.create({
     data: {
       userId: input.userId,

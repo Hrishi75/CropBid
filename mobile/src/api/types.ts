@@ -84,6 +84,22 @@ export interface User {
   } | null;
 }
 
+/**
+ * What makes a listing one of CropBid's own Fresh items (lib/fresh). Sent by the
+ * server, so the app holds no copy of the list.
+ */
+export interface FreshInfo {
+  key: string;
+  category: 'veg' | 'fruits' | 'dairy';
+  emoji: string;
+  hi: string;
+  mr: string;
+  /** The sizes it is sold in. The first is also the step of the + and - buttons. */
+  packsKg: number[];
+  /** Milk: shown in litres, counted as one kilo a litre. */
+  liquid: boolean;
+}
+
 export interface Listing {
   id: string;
   farmerId: string;
@@ -112,6 +128,8 @@ export interface Listing {
   description: string | null;
   images: string[];
   organic: boolean;
+  /** Set only on CropBid's own Fresh items. Absent from servers before them. */
+  fresh?: FreshInfo | null;
   location: string;
   state: string;
   country: string;
@@ -471,10 +489,19 @@ export interface AddressInput {
 
 export type SellerType = 'FARMER' | 'LOCAL_SHOP' | 'WHOLESALER';
 
-/** A city that actually has direct-sale stock. */
+/**
+ * A city CropBid delivers to homes in, with the circle a phone has to be in and
+ * the PIN codes the round goes to (lib/deliveryArea). Optional, because an
+ * older server sends the names alone.
+ */
 export interface RetailCity {
   city: string;
   state: string;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  /** Kept by an admin (Admin → Delivery areas). */
+  pins?: string[];
 }
 
 /**

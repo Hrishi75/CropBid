@@ -34,10 +34,15 @@
 // If a re-price has moved a shop across ₹200 since the bill was drawn, the
 // server refuses rather than charge a fee nobody was shown.
 //
-// WHY THE ADDRESS AND PHONE ARE COLLECTED HERE
-// The API treats both as optional and falls back to the buyer's profile, but
-// bid.service then REFUSES a retail order that ends up with neither. Asking
-// here, prefilled from the profile, means that error never fires.
+// THE ADDRESS IS A DOOR, NOT A CITY
+// It starts as the default address from the address book, or empty. It used to
+// start as the profile's location, which for a shopper is the city they picked,
+// so "Nagpur" passed the length check and an order could be placed to it.
+//
+// THE PIN CODE HAS ITS OWN BOX, because it is what decides whether we go there
+// (lib/deliveryArea): the city is only what somebody picked. It is told apart
+// from the address on screen and sent as the end of it, which is where the
+// server reads and checks it.
 // =============================================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -61,6 +66,7 @@ import { useCartLines } from '../../lib/cartLines';
 import { paymentsOff } from '../../lib/retailRules';
 import {
   createRetailPayment,
+  fetchAddresses,
   placeRetailOrder,
   verifyRetailPayment,
   type RetailPaymentOrder,
@@ -68,11 +74,14 @@ import {
 import RazorpayCheckout from '../../components/RazorpayCheckout';
 import { errorMessage, mediaUrl } from '../../api/client';
 import { cropImageFor } from '../../utils/cropImages';
-import { money, unitLabel } from '../../lib/format';
+import { amountLabel, cropNames, soldBy } from '../../lib/fresh';
+import { joinPin, pinDigits, splitPin, usePinCheck } from '../../lib/deliveryArea';
+import { deliveryMorning, formatDeliveryDay } from '../../lib/freshWindow';
+import { exactMoney } from '../../lib/format';
 import { colors, design, font } from '../../theme';
 
 export default function CheckoutScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const nav = useNavigation<any>();
   const { user } = useAuth();
   const { items, removeMany } = useCart();
@@ -84,9 +93,30 @@ export default function CheckoutScreen() {
   const [payment, setPayment] = useState<RetailPaymentOrder | null>(null);
   // Which shops failed to order, told after the payment rather than on top of it.
   const failureNote = useRef<string | null>(null);
-  const [address, setAddress] = useState(user?.location ?? '');
+  // Whether what was just placed has Fresh items, which are due on a known day.
+  const placedFresh = useRef(false);
+  const [address, setAddress] = useState('');
+  const [pin, setPin] = useState('');
+  const { check: pinCheck, recheck: recheckPin } = usePinCheck(pin, city);
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [touched, setTouched] = useState(false);
+
+  // Never over what they have started typing, and nothing on a failed fetch:
+  // the box is there to type in either way.
+  useEffect(() => {
+    let on = true;
+    fetchAddresses()
+      .then((saved) => {
+        const mine = saved.find((a) => a.isDefault && a.city.toLowerCase() === city.toLowerCase());
+        if (!on || !mine) return;
+        const at = splitPin(mine.line);
+        setAddress((typed) => typed || [at.text, mine.landmark].filter(Boolean).join(', '));
+        setPin((typed) => typed || at.pin);
+        if (mine.phone) setPhone((typed) => typed || mine.phone!);
+      })
+      .catch(() => {});
+    return () => { on = false; };
+  }, [city]);
 
   // An empty basket has nothing to check out, and the cart screen is where the
   // shopper can see that and act on it.
@@ -94,7 +124,14 @@ export default function CheckoutScreen() {
     if (items.length === 0 && !placing) nav.goBack();
   }, [items.length, placing, nav]);
 
-  const addressValid = address.trim().length >= 6;
+  const addressValid = address.trim().length >= 6 && address.trim().toLowerCase() !== city.toLowerCase();
+
+  // Somebody used to typing it on the end of the address has given it already.
+  function leaveAddress() {
+    setTouched(true);
+    const at = splitPin(address);
+    if (at.pin && (pin === '' || pin === at.pin)) { setAddress(at.text); setPin(at.pin); }
+  }
   // Same shape the signup form enforces, for the same reason: a delivery phone
   // that can't be dialled is worse than no order.
   const phoneValid =
@@ -102,12 +139,16 @@ export default function CheckoutScreen() {
     && phone.trim().length <= 20
     && phone.replace(/[^0-9]/g, '').length >= 7;
 
+  // The morning an order paid for now arrives.
+  const freshDay = () => formatDeliveryDay(deliveryMorning(new Date()), i18n.language);
+
   async function placeOrder() {
     setTouched(true);
     const shops = bill.shops.filter((shop) => shop.orderable.length > 0);
-    if (!addressValid || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
+    if (!addressValid || pinCheck.kind === 'incomplete' || !phoneValid || shops.length === 0 || bill.deliveryFee === null) return;
 
     setPlacing(true);
+    if ((await recheckPin()).kind !== 'ok') { setPlacing(false); return; }
 
     const placedLots: string[] = [];
     const placedOrderIds: string[] = [];
@@ -141,18 +182,19 @@ export default function CheckoutScreen() {
             // order rather than making a second one.
             idempotencyKey: line.item.purchaseKey,
           })),
-          deliveryAddress: address.trim(),
+          deliveryAddress: joinPin(address, pin),
           contactPhone: phone.trim(),
           deliveryFee: shop.deliveryFee ?? undefined,
           handlingFee: shop.handlingFee ?? undefined,
         });
         placedOrderIds.push(order.id);
+        if (shop.fresh) placedFresh.current = true;
         placedLots.push(...shop.orderable.map((line) => line.item.listingId));
       } catch (e) {
         if ((e as { response?: { status?: number } })?.response?.status === 409) billStale = true;
         failures.push({
-          name: shop.sellerName ?? 'One shop',
-          message: errorMessage(e, 'Could not be ordered'),
+          name: shop.sellerName ?? t('One shop'),
+          message: errorMessage(e, t('Could not be ordered')),
         });
       }
     }
@@ -163,13 +205,13 @@ export default function CheckoutScreen() {
 
     if (placedOrderIds.length === 0) {
       setPlacing(false);
-      Alert.alert('Order not placed', failures[0]?.message ?? 'Could not place your order');
+      Alert.alert(t('Order not placed'), failures[0]?.message ?? t('Could not place your order'));
       return;
     }
 
     failureNote.current = failures.length > 0
-      ? `${failures.length} of ${placedOrderIds.length + failures.length} shops could not be ordered.\n` +
-        `${failures.map((f) => `${f.name}: ${f.message}`).join('\n')}\n\nThose items are still in your cart.`
+      ? `${t('{{n}} of {{total}} orders could not be placed.', { n: failures.length, total: placedOrderIds.length + failures.length })}\n` +
+        `${failures.map((f) => `${f.name}: ${f.message}`).join('\n')}\n\n${t('Those items are still in your cart.')}`
       : null;
 
     // One payment for everything that was placed. `placing` stays true: the
@@ -178,8 +220,16 @@ export default function CheckoutScreen() {
     try {
       setPayment(await createRetailPayment(placedOrderIds));
     } catch (e) {
-      finish('Order placed', `${errorMessage(e, 'Could not start the payment.')} You can pay from Orders.`);
+      finish(t('Order placed'), `${errorMessage(e, t('The payment could not start.'))} ${payLater()}`);
     }
+  }
+
+  // What to say about an order that is placed and not paid. Fresh is bought for
+  // the orders paid by midnight, so for those the time matters.
+  function payLater() {
+    return placedFresh.current
+      ? t('Pay from Orders before midnight and your Fresh items arrive tomorrow morning.')
+      : t('You can pay for it from Orders.');
   }
 
   // Where every path out of checkout ends: say what happened, then go to
@@ -229,13 +279,35 @@ export default function CheckoutScreen() {
             style={[styles.input, styles.multiline]}
             value={address}
             onChangeText={setAddress}
-            onBlur={() => setTouched(true)}
+            onBlur={leaveAddress}
             multiline
-            placeholder="Flat / street, area, city, PIN"
+            placeholder={t('Flat, building, street, area')}
             placeholderTextColor={design.ink3}
           />
           {touched && !addressValid ? (
             <Text style={styles.fieldError}>{t('Enter a full delivery address')}</Text>
+          ) : null}
+
+          <Text style={styles.label}>{t('PIN code')}</Text>
+          <TextInput
+            style={styles.input}
+            value={pin}
+            onChangeText={(typed) => setPin(pinDigits(typed))}
+            onBlur={() => setTouched(true)}
+            keyboardType="number-pad"
+            placeholder={t('6 digits')}
+            placeholderTextColor={design.ink3}
+          />
+          {pinCheck.kind === 'elsewhere' ? (
+            <Text style={styles.fieldError}>
+              {t('{{pin}} is in {{other}}, and this order is for {{city}}. Change your delivery city first.', { pin, other: pinCheck.city, city })}
+            </Text>
+          ) : pinCheck.kind === 'outside' ? (
+            <Text style={styles.fieldError}>
+              {t("We don't deliver to {{pin}} yet. This order can go to addresses in {{city}}.", { pin, city })}
+            </Text>
+          ) : touched && pinCheck.kind === 'incomplete' ? (
+            <Text style={styles.fieldError}>{t('Enter the 6-digit PIN code')}</Text>
           ) : null}
 
           <Text style={styles.label}>{t('Phone')}</Text>
@@ -257,7 +329,7 @@ export default function CheckoutScreen() {
 
         <View style={styles.card}>
           <Mono style={styles.eyebrow}>
-            {bill.orderCount > 1 ? `YOUR ORDERS · ${bill.orderCount}` : 'YOUR ORDER'}
+            {bill.orderCount > 1 ? `${t('YOUR ORDERS')} · ${bill.orderCount}` : t('YOUR ORDER')}
           </Mono>
 
           {/* One block per shop, because each is its own order: what its
@@ -266,41 +338,47 @@ export default function CheckoutScreen() {
           {bill.shops.map((shop) => (
             <View key={shop.sellerId} style={styles.shop}>
               <View style={styles.shopHead}>
-                <Text style={styles.shopName} numberOfLines={1}>{shop.sellerName ?? 'Seller'}</Text>
+                <Text style={styles.shopName} numberOfLines={1}>{shop.sellerName ?? t('Seller')}</Text>
                 {shop.orderable.length > 0 && shop.deliveryFee !== null ? (
                   <Text style={[styles.shopFee, shop.deliveryFee === 0 && styles.shopFeeFree]}>
-                    Delivery {shop.deliveryFee > 0 ? money(shop.deliveryFee, bill.currency) : 'free'}
+                    {shop.deliveryFee > 0
+                      ? t('Delivery {{fee}}', { fee: exactMoney(shop.deliveryFee, bill.currency) })
+                      : t('Free delivery')}
                   </Text>
                 ) : null}
               </View>
+              {shop.fresh && shop.orderable.length > 0 ? (
+                <Text style={styles.shopWhen}>
+                  {t('Pay before midnight: arrives {{day}}, in the morning', { day: freshDay() })}
+                </Text>
+              ) : null}
               {shop.lines.map((line) => {
-                const unit = unitLabel(line.item.unit);
-                const img = (line.item.image ? mediaUrl(line.item.image) : null)
-                  ?? cropImageFor(line.item.cropName);
+                const { item } = line;
+                const img = (item.image ? mediaUrl(item.image) : null) ?? cropImageFor(item.cropName);
                 return (
                   <View
-                    key={line.item.listingId}
+                    key={item.listingId}
                     style={[styles.line, line.problem ? styles.lineDim : null]}
                   >
                     <View style={styles.thumb}>
                       {img ? (
                         <FadeInImage uri={img} style={styles.thumbImg} />
                       ) : (
-                        <Text style={styles.thumbEmoji}>🌾</Text>
+                        <Text style={styles.thumbEmoji}>{item.fresh?.emoji ?? '🌾'}</Text>
                       )}
                     </View>
                     <View style={styles.lineMain}>
-                      <Text style={styles.lineName} numberOfLines={1}>{line.item.cropName}</Text>
+                      <Text style={styles.lineName} numberOfLines={1}>{cropNames(item, i18n.language).name}</Text>
                       <Text style={styles.lineMeta} numberOfLines={1}>
-                        {line.quantity.toLocaleString('en-IN', { maximumFractionDigits: 6 })} {unit} ·{' '}
-                        {money(line.price, line.item.currency)}/{unit}
+                        {amountLabel(line.quantity, item.unit, item.fresh)} ·{' '}
+                        {exactMoney(line.price, item.currency)}/{t(soldBy(item.unit, item.fresh))}
                       </Text>
                       {line.problem ? (
-                        <Text style={styles.lineProblem}>{line.problem} Fix it in your cart.</Text>
+                        <Text style={styles.lineProblem}>{line.problem} {t('Fix it in your cart.')}</Text>
                       ) : null}
                     </View>
                     <Text style={styles.lineAmount}>
-                      {line.problem ? '—' : money(line.lineTotal, line.item.currency)}
+                      {line.problem ? '—' : exactMoney(line.lineTotal, item.currency)}
                     </Text>
                   </View>
                 );
@@ -320,6 +398,7 @@ export default function CheckoutScreen() {
           rules={bill.rules}
           excludedCount={blocked}
           orderCount={bill.orderCount}
+          freshOnly={bill.freshOnly}
         />
       </ScrollView>
 
@@ -336,14 +415,14 @@ export default function CheckoutScreen() {
         >
           <Text style={styles.placeText}>
             {placing
-              ? 'Placing…'
+              ? t('Placing…')
               : noPayments
                 ? t('Ordering opens soon')
               : bill.toPay === null
-                ? bill.rulesFailed ? "Couldn't load delivery charges" : 'Checking…'
+                ? bill.rulesFailed ? t("Couldn't load delivery charges") : t('Checking…')
                 : bill.orderCount > 1
-                  ? `Place ${bill.orderCount} orders and pay · ${money(bill.toPay, bill.currency)}`
-                  : `Place order and pay · ${money(bill.toPay, bill.currency)}`}
+                  ? `${t('Place {{n}} orders and pay', { n: bill.orderCount })} · ${exactMoney(bill.toPay, bill.currency)}`
+                  : `${t('Place order and pay')} · ${exactMoney(bill.toPay, bill.currency)}`}
           </Text>
         </PressScale>
       </View>
@@ -354,11 +433,13 @@ export default function CheckoutScreen() {
         verify={verifyRetailPayment}
         onPaid={() => {
           setPayment(null);
-          finish('Paid', 'Your order is on its way.');
+          finish(t('Paid'), placedFresh.current
+            ? t('Your Fresh order arrives {{day}}, in the morning.', { day: freshDay() })
+            : t('Your order is placed. Follow it in Orders.'));
         }}
         onClose={(err) => {
           setPayment(null);
-          finish('Order placed', err ? `${err} You can pay from Orders.` : 'You can pay for it from Orders.');
+          finish(t('Order placed'), err ? `${err} ${payLater()}` : payLater());
         }}
       />
     </KeyboardAvoidingView>
@@ -403,6 +484,7 @@ const styles = StyleSheet.create({
   shopName: { flex: 1, fontFamily: font.sansBold, fontSize: 13.5, color: design.ink },
   shopFee: { fontFamily: font.monoMed, fontSize: 12, color: design.ink2 },
   shopFeeFree: { color: colors.forest },
+  shopWhen: { fontFamily: font.sansMed, fontSize: 12.5, lineHeight: 17, color: colors.forest, marginTop: 4 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 12 },
   lineDim: { opacity: 0.55 },
   thumb: {

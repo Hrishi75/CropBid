@@ -35,6 +35,7 @@
 // against each other.
 // =============================================================================
 
+import { HOUSE_PROFILE_ID } from '../utils/house';
 import { assertNoContactDetails } from '../utils/contactDetails';
 import { randomUUID } from 'crypto';
 import { Prisma } from '../generated/prisma/client';
@@ -586,6 +587,9 @@ async function announceRequirement(
         // shows a shop no demand board to fill it from, so the alert was noise
         // in its bell.
         sellerType: { not: 'LOCAL_SHOP' },
+        // Nor CropBid's own Fresh account, which would use up a place under
+        // the cap for nobody.
+        id: { not: HOUSE_PROFILE_ID },
         OR: [
           {
             listings: {

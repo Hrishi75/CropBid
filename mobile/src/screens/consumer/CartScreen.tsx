@@ -44,7 +44,8 @@ import { useCartLines, type CartLine, type ShopGroup } from '../../lib/cartLines
 import type { RetailRules } from '../../api/types';
 import { mediaUrl } from '../../api/client';
 import { cropImageFor } from '../../utils/cropImages';
-import { money, unitLabel } from '../../lib/format';
+import { cropNames, soldBy } from '../../lib/fresh';
+import { exactMoney } from '../../lib/format';
 import { colors, design, font } from '../../theme';
 
 function CartRow({
@@ -53,10 +54,13 @@ function CartRow({
   line: CartLine;
   onQuantity: (qty: number) => void;
   onRemove: () => void;
-  onOpen: () => void;
+  /** Opens the lot. A Fresh item has no page of its own. */
+  onOpen?: () => void;
 }) {
+  const { t, i18n } = useTranslation();
   const { item, listing, price, problem, repriced } = line;
-  const unit = unitLabel(item.unit);
+  const unit = t(soldBy(item.unit, item.fresh));
+  const { name } = cropNames(item, i18n.language);
   const img = (item.image ? mediaUrl(item.image) : null) ?? cropImageFor(item.cropName);
   // Stock can only be trusted once the live listing has landed; until then the
   // stepper's ceiling is the quantity already chosen, so it never offers more
@@ -69,14 +73,14 @@ function CartRow({
         {img ? (
           <FadeInImage uri={img} style={styles.thumbImg} />
         ) : (
-          <View style={[styles.thumbImg, styles.thumbEmpty]}><Text style={styles.thumbEmoji}>🌾</Text></View>
+          <View style={[styles.thumbImg, styles.thumbEmpty]}><Text style={styles.thumbEmoji}>{item.fresh?.emoji ?? '🌾'}</Text></View>
         )}
       </PressScale>
 
       <View style={styles.rowMain}>
         <View style={styles.rowTop}>
           <Pressable onPress={onOpen} hitSlop={4} style={styles.rowNameWrap}>
-            <Text style={styles.rowName} numberOfLines={1}>{item.cropName}</Text>
+            <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
           </Pressable>
           {/* A small cross in the corner rather than a "Remove" line under the
               stepper: it is the least-used control on the row, so it gets the
@@ -92,17 +96,17 @@ function CartRow({
           </Pressable>
         </View>
         <Text style={styles.rowMeta} numberOfLines={1}>
-          {item.cropVariety ? `${item.cropVariety} · ` : ''}
-          {item.organic ? 'Organic' : `Grade ${item.qualityGrade}`}
-          {' · '}
-          {money(price, item.currency)}/{unit}
+          {/* The grade is a seller's word for its own lot, so a Fresh item,
+              which is CropBid's, carries none. */}
+          {item.fresh ? '' : `${item.cropVariety ? `${item.cropVariety} · ` : ''}${item.organic ? 'Organic' : `Grade ${item.qualityGrade}`} · `}
+          {exactMoney(price, item.currency)}/{unit}
         </Text>
 
         {problem ? (
           <Text style={styles.rowProblem}>{problem}</Text>
         ) : repriced ? (
           <Text style={styles.rowProblem}>
-            Price updated by the seller: was {money(item.pricePerUnit, item.currency)}/{unit}.
+            {t('Price changed: it was {{price}}.', { price: `${exactMoney(item.pricePerUnit, item.currency)}/${unit}` })}
           </Text>
         ) : null}
 
@@ -116,7 +120,7 @@ function CartRow({
             size="sm"
             onEmpty={onRemove}
           />
-          <Text style={styles.rowAmount}>{money(line.lineTotal, item.currency)}</Text>
+          <Text style={styles.rowAmount}>{exactMoney(line.lineTotal, item.currency)}</Text>
         </View>
       </View>
     </View>
@@ -134,12 +138,13 @@ function laneOf(shop: ShopGroup): 'today' | 'tomorrow' | null {
 }
 
 function LaneTag({ lane }: { lane: 'today' | 'tomorrow' }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.laneTag}>
       {lane === 'today'
         ? <IconClock size={12} stroke={colors.forest} />
         : <IconSprout size={12} stroke={colors.forest} />}
-      <Mono style={styles.laneTagText}>{lane === 'today' ? 'ARRIVES TODAY' : 'TOMORROW MORNING'}</Mono>
+      <Mono style={styles.laneTagText}>{lane === 'today' ? t('ARRIVES TODAY') : t('TOMORROW MORNING')}</Mono>
     </View>
   );
 }
@@ -166,14 +171,15 @@ function DeliveryMeter({
   return (
     <View style={styles.meter}>
       <Text style={styles.meterText}>
-        Add <Text style={styles.meterStrong}>{money(shop.toFreeDelivery, currency)}</Text> more from
-        this shop for free delivery
+        {t(shop.fresh ? 'Add {{amount}} more from Fresh for free delivery' : 'Add {{amount}} more from this shop for free delivery', {
+          amount: exactMoney(shop.toFreeDelivery, currency),
+        })}
       </Text>
       <View style={styles.meterTrack}>
         <View style={[styles.meterFill, { width: `${Math.max(filled * 100, 4)}%` }]} />
       </View>
       <Mono style={styles.meterFee}>
-        {money(shop.deliveryFee, currency)} DELIVERY BELOW {money(rules.freeDeliveryFrom, currency)}
+        {t('{{fee}} DELIVERY BELOW {{free}}', { fee: exactMoney(shop.deliveryFee, currency), free: exactMoney(rules.freeDeliveryFrom, currency) })}
       </Mono>
     </View>
   );
@@ -201,11 +207,10 @@ export default function CartScreen() {
         <View style={styles.empty}>
           <Text style={styles.emptyEmoji}>🧺</Text>
           <Text style={styles.emptyTitle}>
-            {hydrated ? 'Your cart is empty' : 'Fetching your cart…'}
+            {hydrated ? t('Your cart is empty') : t('Fetching your cart…')}
           </Text>
           <Text style={styles.emptyBody}>
-            Add produce from the shop and it collects here: one bill, however many shops it
-            comes from.
+            {t('What you add collects here: one bill, wherever it comes from.')}
           </Text>
           <PressScale onPress={() => nav.navigate('Home')} cardStyle={styles.emptyBtn}>
             <Text style={styles.emptyBtnText}>{t('Start shopping')}</Text>
@@ -223,16 +228,16 @@ export default function CartScreen() {
         <View style={{ flex: 1 }}>
           <Mono style={styles.eyebrow}>{t('YOUR CART')}</Mono>
           <Text style={styles.title}>
-            {items.length} {items.length === 1 ? 'lot' : 'lots'} in your cart
+            {items.length === 1 ? t('1 item in your cart') : t('{{n}} items in your cart', { n: items.length })}
           </Text>
-          {city ? <Text style={styles.headSub}>Delivering to {city}</Text> : null}
+          {city ? <Text style={styles.headSub}>{t('Delivering to {{city}}', { city })}</Text> : null}
         </View>
         <Pressable
           hitSlop={8}
           onPress={() =>
-            Alert.alert('Empty cart?', 'This removes everything you have picked.', [
-              { text: 'Keep it', style: 'cancel' },
-              { text: 'Empty cart', style: 'destructive', onPress: clear },
+            Alert.alert(t('Empty cart?'), t('This removes everything you have picked.'), [
+              { text: t('Keep it'), style: 'cancel' },
+              { text: t('Empty cart'), style: 'destructive', onPress: clear },
             ])
           }
         >
@@ -249,7 +254,7 @@ export default function CartScreen() {
           <View style={styles.list}>
             <View style={styles.shopHead}>
               <View style={styles.shopTitleRow}>
-                <Text style={styles.shopName} numberOfLines={1}>{shop.sellerName ?? 'Seller'}</Text>
+                <Text style={styles.shopName} numberOfLines={1}>{shop.sellerName ?? t('Seller')}</Text>
                 {laneOf(shop) ? <LaneTag lane={laneOf(shop)!} /> : null}
               </View>
               {!bill.loading ? (
@@ -262,7 +267,7 @@ export default function CartScreen() {
                   line={line}
                   onQuantity={(qty) => setQuantity(line.item.listingId, qty)}
                   onRemove={() => remove(line.item.listingId)}
-                  onOpen={() => nav.navigate('ListingDetail', { id: line.item.listingId })}
+                  onOpen={line.item.fresh ? undefined : () => nav.navigate('ListingDetail', { id: line.item.listingId })}
                 />
               </View>
             ))}
@@ -281,6 +286,7 @@ export default function CartScreen() {
           rules={bill.rules}
           excludedCount={blocked}
           orderCount={bill.orderCount}
+          freshOnly={bill.freshOnly}
         />
       </ScrollView>
 
@@ -295,16 +301,16 @@ export default function CartScreen() {
         ) : blockCheckout ? (
           <View style={[styles.checkoutCard, styles.checkoutCardDim]}>
             <Text style={styles.checkoutWait}>
-              {bill.loading ? 'Checking stock…' : 'Nothing to check out'}
+              {bill.loading ? t('Checking stock…') : t('Nothing to check out')}
             </Text>
           </View>
         ) : (
           <PressScale onPress={() => nav.navigate('Checkout')} scaleTo={0.98} cardStyle={styles.checkoutCard}>
             <View style={styles.checkoutLeft}>
               <Mono style={styles.checkoutEyebrow}>{t('TO PAY')}</Mono>
-              <Text style={styles.checkoutTotal}>{money(bill.toPay!, bill.currency)}</Text>
+              <Text style={styles.checkoutTotal}>{exactMoney(bill.toPay!, bill.currency)}</Text>
               <Text style={styles.checkoutSub}>
-                {bill.orderCount} {bill.orderCount === 1 ? 'order' : 'orders'} · fees included
+                {bill.orderCount === 1 ? t('1 order, fees included') : t('{{n}} orders, fees included', { n: bill.orderCount })}
               </Text>
             </View>
             <Text style={styles.checkoutCta}>{t('Checkout →')}</Text>

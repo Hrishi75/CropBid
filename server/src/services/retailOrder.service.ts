@@ -39,8 +39,12 @@ import {
 import { createTransaction } from './transaction.service';
 import { alertNewOrder } from './orderAlert.service';
 import { orderContactDefaults } from './bid.service';
-import { isRetailCity } from '../utils/retailCities';
+import { RETAIL_CITIES_TEXT, addressProblem, isRetailCity, retailPlace } from '../utils/retailCities';
+import { servedPlaces } from './deliveryArea.service';
 import { STOCK_EPSILON } from './lotStock';
+import { rollFreshDay } from './fresh.service';
+import { isHouse } from '../utils/house';
+import { istDay } from '../utils/istDay';
 
 export const RETAIL_DELIVERY = {
   /** A shop's items worth at least this many rupees travel free. */
@@ -208,9 +212,13 @@ export async function createRetailOrder(buyerId: string, input: RetailOrderInput
   // A city with shops holding stock is not a city anybody delivers to. Checked
   // here so that a shopper whose saved city has been dropped (Pune, 2026-10-03)
   // cannot order from it through any client, old app builds included.
-  if (!isRetailCity(buyerCity)) {
-    throw new ApiError(400, `We don't deliver to homes in ${buyerCity} yet. Choose a delivery city we serve.`);
+  const place = retailPlace(buyerCity);
+  if (!place) {
+    throw new ApiError(400, `We don't deliver to homes in ${buyerCity} yet, only in ${RETAIL_CITIES_TEXT}. Choose one of those to order.`);
   }
+
+  // After midnight a Fresh item counts down from its full daily limit again.
+  await rollFreshDay();
 
   const listings = await prisma.listing.findMany({
     where: { id: { in: lines.map((l) => l.listingId) } },
@@ -287,6 +295,19 @@ export async function createRetailOrder(buyerId: string, input: RetailOrderInput
     );
   }
 
+  // A shopper's profile location is the city they picked, which is what an app
+  // build that never asked for a door fills in here. Nobody can deliver to it.
+  if (isRetailCity(contact.deliveryAddress)) {
+    throw new ApiError(400, 'Add your full address: flat or house, street and area, not just the city.');
+  }
+
+  // THE DOOR ITSELF HAS TO BE ONE WE GO TO. The city is only what somebody
+  // picked, and nothing stops a Pune address being typed under Nagpur. The PIN
+  // code is what tells them apart, so it is asked for and checked here, for
+  // every client, against the list an admin keeps.
+  const problem = addressProblem(contact.deliveryAddress, place.city, await servedPlaces());
+  if (problem) throw new ApiError(400, problem);
+
   const purchase = () => prisma.$transaction(async (tx) => {
     const order = await tx.retailOrder.create({
       data: {
@@ -309,8 +330,11 @@ export async function createRetailOrder(buyerId: string, input: RetailOrderInput
       // Conditional claim: only decrement if enough remains and the lot is still
       // on sale. Losing it rolls the whole shop order back, because a delivery
       // fee worked out on four items is wrong for three.
+      //
+      // Allowing for rounding (lotStock.ts): ten 100 g sales off a kilo leave
+      // 0.0999999..., and the last 100 g was refused.
       const claim = await tx.listing.updateMany({
-        where: { id: listing.id, status: 'ACTIVE', remainingQuantity: { gte: line.quantity } },
+        where: { id: listing.id, status: 'ACTIVE', remainingQuantity: { gte: line.quantity - STOCK_EPSILON } },
         data: { remainingQuantity: { decrement: line.quantity } },
       });
       if (claim.count === 0) {
@@ -318,7 +342,7 @@ export async function createRetailOrder(buyerId: string, input: RetailOrderInput
       }
 
       const updated = await tx.listing.findUniqueOrThrow({ where: { id: listing.id } });
-      if (updated.remainingQuantity <= 0) {
+      if (updated.remainingQuantity <= STOCK_EPSILON) {
         await tx.listing.update({ where: { id: listing.id }, data: { status: 'SOLD' } });
       }
 
@@ -367,7 +391,9 @@ export async function createRetailOrder(buyerId: string, input: RetailOrderInput
   }
 
   // Best-effort, after the commit: the sale is real whatever happens here.
-  for (const { bidId, listing, quantity } of placed.bids) {
+  // Not for CropBid's own Fresh orders, which are announced once, whole, when
+  // they are paid for (orderAlert.service alertFreshOrders).
+  for (const { bidId, listing, quantity } of isHouse(sellerId) ? [] : placed.bids) {
     notifyDirectPurchase(
       listing.farmer.userId, buyer?.name ?? 'A shopper', listing.cropName,
       quantity, listing.unit, listing.id, bidId,
@@ -569,9 +595,14 @@ export async function cancelRetailOrder(
       }
       heldForRefund += refunded.count;
 
-      // Back on the shelf.
-      await tx.listing.update({
-        where: { id: lot.listingId },
+      // Back on the shelf. A Fresh item's count belongs to one day, so an
+      // order from an earlier day gives nothing back: today's limit was never
+      // reduced by it.
+      await tx.listing.updateMany({
+        where: {
+          id: lot.listingId,
+          OR: [{ freshKey: null }, { freshDay: istDay(order.createdAt) }],
+        },
         data: { remainingQuantity: { increment: lot.bid.quantity } },
       });
 

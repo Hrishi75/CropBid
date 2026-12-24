@@ -198,7 +198,7 @@ describe('phone numbers typed in Indian scripts', () => {
     expect(normalizePhone('९१२३४५६७८९')).toBe('9123456789');
   });
   it('reads Tamil and Bengali digits too', async () => {
-    const { toAsciiDigits } = await import('./auth.service');
+    const { toAsciiDigits } = await import('../utils/digits');
     expect(toAsciiDigits('௯௧௨৩')).toBe('9123');
   });
 });

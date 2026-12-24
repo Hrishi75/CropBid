@@ -33,11 +33,13 @@
 // told the same thing.
 // =============================================================================
 
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { fetchListing } from '../api/endpoints';
 import type { CartItem } from '../context/CartContext';
 import type { Listing, RetailRules } from '../api/types';
-import { unitLabel } from './format';
+import { amountLabel } from './fresh';
 import { deliveryFeeFor, handlingFeeFor, toPaise, useRetailRules } from './retailRules';
 
 export interface CartLine {
@@ -72,6 +74,8 @@ export interface ShopGroup {
   deliveryFee: number | null;
   /** This shop order's handling fee: flat per order. Null while the rules are unknown. */
   handlingFee: number | null;
+  /** CropBid's own order, which it buys tonight and brings in the morning. */
+  fresh: boolean;
   /** How much more from this shop makes delivery free, in whole rupees. 0 when it already is. */
   toFreeDelivery: number;
 }
@@ -93,6 +97,8 @@ export interface CartTotals {
   currency: string;
   /** One order per shop. See the note in CheckoutScreen. */
   orderCount: number;
+  /** Everything in the bill is CropBid's own, so no seller is waiting on the money. */
+  freshOnly: boolean;
   rules: RetailRules | null;
   /**
    * The delivery rules could not be fetched. The bill says so rather than
@@ -106,18 +112,29 @@ export interface CartTotals {
 
 // Everything that can stop one row from being ordered, answered once so the
 // cart, the checkout and the place-order guard all give the same reason.
-function problemWith(item: CartItem, listing: Listing | null, city: string): string | null {
-  if (!listing) return 'This lot is no longer available.';
-  if (!listing.directSaleEnabled || listing.retailPricePerUnit == null) {
-    return 'This lot is sold in bulk only.';
+function problemWith(item: CartItem, listing: Listing | null, city: string, t: TFunction): string | null {
+  if (!listing) return t('This is no longer available.');
+  // CropBid's own items come and go by the day, so they get their own words:
+  // off the list, or the day's amount all ordered, which starts again at midnight.
+  if (item.fresh) {
+    if (!listing.directSaleEnabled || listing.retailPricePerUnit == null) return t("Not on today's list.");
+    if (listing.remainingQuantity < item.fresh.packsKg[0] - 1e-9) return t('All ordered for today. Try again after midnight.');
+    if (city !== '' && listing.location.toLowerCase() !== city.toLowerCase()) return t('Not delivered in {{city}}.', { city });
+    if (item.quantity > listing.remainingQuantity + 1e-9) {
+      return t('Only {{amount}} left today. Lower the quantity.', { amount: amountLabel(listing.remainingQuantity, listing.unit, item.fresh) });
+    }
+    return null;
   }
-  if (listing.status !== 'ACTIVE') return 'Sold out.';
-  if (listing.remainingQuantity <= 0) return 'Sold out.';
+  if (!listing.directSaleEnabled || listing.retailPricePerUnit == null) {
+    return t('This lot is sold in bulk only.');
+  }
+  if (listing.status !== 'ACTIVE') return t('Sold out.');
+  if (listing.remainingQuantity <= 0) return t('Sold out.');
   if (city !== '' && listing.location.toLowerCase() !== city.toLowerCase()) {
-    return `Ships from ${listing.location}, and you're in ${city} — too far for a fresh delivery.`;
+    return t('Ships from {{from}}, too far from {{city}} for a fresh delivery.', { from: listing.location, city });
   }
   if (item.quantity > listing.remainingQuantity) {
-    return `Only ${listing.remainingQuantity} ${unitLabel(listing.unit)} left — lower the quantity.`;
+    return t('Only {{amount}} left. Lower the quantity.', { amount: amountLabel(listing.remainingQuantity, listing.unit) });
   }
   return null;
 }
@@ -128,6 +145,7 @@ function problemWith(item: CartItem, listing: Listing | null, city: string): str
  * `city` is the shopper's delivery city; pass '' to skip the locality check.
  */
 export function useCartLines(items: CartItem[], city: string): CartTotals {
+  const { t } = useTranslation();
   // The result is stored WITH the set of lots it was fetched for, so "still
   // checking" is derived rather than set. That kills two problems at once: no
   // synchronous setState inside the effect, and no window where a removed lot's
@@ -186,7 +204,7 @@ export function useCartLines(items: CartItem[], city: string): CartTotals {
       // unorderable anyway, and gets a group of its own rather than a guess.
       sellerId: listing?.farmerId ?? item.sellerId ?? `lot:${item.listingId}`,
       sellerName: listing?.farmer?.businessName?.trim() || listing?.farmer?.user?.name || item.farmerName,
-      problem: listings === null ? null : problemWith(item, listing, city),
+      problem: listings === null ? null : problemWith(item, listing, city, t),
       repriced: listings !== null && listing != null && listing.retailPricePerUnit != null
         && listing.retailPricePerUnit !== item.pricePerUnit,
     };
@@ -209,6 +227,7 @@ export function useCartLines(items: CartItem[], city: string): CartTotals {
     toPay: deliveryFee === null || handlingFee === null ? null : toPaise(itemsTotal + deliveryFee + handlingFee),
     currency: items[0]?.currency ?? 'INR',
     orderCount: shops.filter((g) => g.orderable.length > 0).length,
+    freshOnly: shops.every((g) => g.fresh || g.orderable.length === 0),
     rules,
     rulesFailed,
     loading,
@@ -244,6 +263,7 @@ function groupByShop(lines: CartLine[], rules: RetailRules | null): ShopGroup[] 
       itemsTotal,
       deliveryFee,
       handlingFee,
+      fresh: shopLines.some((l) => l.item.fresh != null),
       toFreeDelivery: rules && deliveryFee ? Math.ceil(rules.freeDeliveryFrom - itemsTotal) : 0,
     };
   });

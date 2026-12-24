@@ -22,6 +22,7 @@ import { checkReceipts } from './services/push.service';
 import { countSealedPayoutDetails, encryptStoredPayoutDetails } from './services/payoutDetails';
 import { assertEncryptionKeyValid, isEncryptionConfigured } from './utils/fieldCrypto';
 import { warmRates } from './services/rates.service';
+import { rollFreshDay } from './services/fresh.service';
 import { repostDueRequirements } from './services/requirement.service';
 import { createDueBatches } from './services/supplyContract.service';
 
@@ -126,6 +127,9 @@ if (config.nodeEnv !== 'test') {
   const repost = () => {
     repostDueRequirements().catch((err) => console.error('[repeat]', err));
     createDueBatches().catch((err) => console.error('[contracts]', err));
+    // Put CropBid's own Fresh items back to their daily limit after midnight.
+    // Free on every tick but the day's first (fresh.service).
+    rollFreshDay().catch((err) => console.error('[fresh]', err));
   };
   setTimeout(repost, 30_000).unref();
   setInterval(repost, 15 * 60_000).unref();

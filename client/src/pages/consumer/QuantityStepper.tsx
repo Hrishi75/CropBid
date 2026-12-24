@@ -14,6 +14,9 @@
 // that number would go on to be multiplied by a price and sent as an order
 // quantity. Every arithmetic result is rounded to 2dp — 10 g of resolution,
 // far finer than the step below — before it leaves.
+//
+// CropBid's own Fresh items step in their smallest size (100 g of coriander,
+// 200 g of paneer), and milk reads in litres, so both come in as props.
 // =============================================================================
 
 import { formatWeight } from '../../utils/units';
@@ -29,6 +32,10 @@ interface QuantityStepperProps {
   onChange: (next: number) => void;
   /** Stock left, in kilograms. */
   max: number;
+  /** One press, and the least that can be ordered, in kilograms. */
+  step?: number;
+  /** Milk: read in litres and millilitres. */
+  liquid?: boolean;
   /**
    * 'md' is the product page's full-width picker. 'sm' is the pill that sits in
    * a cart row and on a shelf card, where the control has to fit next to a
@@ -44,20 +51,22 @@ function round(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-export function QuantityStepper({ value, onChange, max, size = 'md', onEmpty }: QuantityStepperProps) {
-  const label = formatWeight(value);
+export function QuantityStepper({
+  value, onChange, max, step = STEP_KG, liquid = false, size = 'md', onEmpty,
+}: QuantityStepperProps) {
+  const label = formatWeight(value, liquid);
 
   // Never offer a quantity the server would reject: the floor is one step and
   // the ceiling is whatever stock is actually left.
-  const clamp = (n: number) => round(Math.min(max, Math.max(STEP_KG, n)));
+  const clamp = (n: number) => round(Math.min(max, Math.max(step, n)));
 
   // At one step, − either removes the row (cart, shelf card) or does nothing
   // (product page, where there is no row to remove).
-  const atMin = value <= STEP_KG;
+  const atMin = value <= step;
   const atMax = value >= max;
   const decrement = () => {
     if (atMin) { onEmpty?.(); return; }
-    onChange(clamp(value - STEP_KG));
+    onChange(clamp(value - step));
   };
 
   if (size === 'sm') {
@@ -73,7 +82,7 @@ export function QuantityStepper({ value, onChange, max, size = 'md', onEmpty }: 
           {label}
         </span>
         <button type="button" aria-label="More" disabled={atMax}
-          onClick={() => onChange(clamp(value + STEP_KG))}>
+          onClick={() => onChange(clamp(value + step))}>
           +
         </button>
       </div>
@@ -102,7 +111,7 @@ export function QuantityStepper({ value, onChange, max, size = 'md', onEmpty }: 
         className="cb-btn cb-btn-ghost"
         aria-label="More"
         disabled={atMax}
-        onClick={() => onChange(clamp(value + STEP_KG))}
+        onClick={() => onChange(clamp(value + step))}
         style={{ minWidth: 44, justifyContent: 'center', fontSize: 18, lineHeight: 1 }}
       >
         +

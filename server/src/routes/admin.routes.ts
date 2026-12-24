@@ -10,6 +10,9 @@ import * as creditController from '../controllers/credit.controller';
 import * as incidentController from '../controllers/incident.controller';
 import * as careerController from '../controllers/career.controller';
 import * as offerController from '../controllers/offerBroadcast.controller';
+import * as freshController from '../controllers/fresh.controller';
+import * as deliveryAreaController from '../controllers/deliveryArea.controller';
+import { processImages, upload } from '../middleware/upload';
 
 const router = Router();
 
@@ -77,6 +80,24 @@ router.patch('/incidents/:id', incidentController.update);
 // POST /api/admin/offers  : send one to phones that asked for offers (audited)
 router.get('/offers', offerController.page);
 router.post('/offers', offerController.send);
+
+// GET    /api/admin/delivery-areas      : the PIN codes CropBid delivers to, by city
+// POST   /api/admin/delivery-areas      : put PIN codes on a city's round (audited)
+// DELETE /api/admin/delivery-areas/:pin : take one off (audited)
+router.get('/delivery-areas', deliveryAreaController.list);
+router.post('/delivery-areas', deliveryAreaController.add);
+router.delete('/delivery-areas/:pin', deliveryAreaController.remove);
+
+// GET  /api/admin/fresh/items            : CropBid's own list, with today's mandi rate beside each price
+// PUT  /api/admin/fresh/items            : save prices, daily limits, on or off (audited)
+// POST /api/admin/fresh/items/:key/photo : put a photo on one item
+// GET  /api/admin/fresh/run?day=         : one morning: what to buy and who it goes to
+// POST /api/admin/fresh/run/move         : mark orders on the way or delivered (audited)
+router.get('/fresh/items', freshController.items);
+router.put('/fresh/items', freshController.save);
+router.post('/fresh/items/:key/photo', upload.array('images', 1), processImages, freshController.photo);
+router.get('/fresh/run', freshController.run);
+router.post('/fresh/run/move', freshController.move);
 
 // GET    /api/admin/jobs      : every job, drafts included
 // POST   /api/admin/jobs      : add a job (a draft unless published is true)

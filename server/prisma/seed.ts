@@ -16,6 +16,8 @@
 // RUN: npx prisma db seed
 // =============================================================================
 
+import { saveFreshItems } from '../src/services/fresh.service';
+import { RETAIL_CITIES as FRESH_CITIES } from '../src/utils/retailCities';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import bcrypt from 'bcryptjs';
@@ -69,10 +71,9 @@ const DEFAULT_PASSWORD = 'password123';
 // be carried across a city the same day or the next morning, and that only
 // works where there are people to carry it.
 //
-// So direct sale is switched on ONLY in these cities. getRetailCities derives
-// the shopper's city picker from live direct-sale stock, which means this list
-// IS the storefront's coverage: seed retail stock elsewhere and the app starts
-// promising deliveries nobody can make.
+// So direct sale is switched on ONLY in these cities. Where homes are actually
+// delivered to is utils/retailCities; Pune is here and not there on purpose, so
+// that a city with stock and no delivery can be tested.
 const RETAIL_CITIES = ['Pune', 'Nagpur'];
 
 // ---------------------------------------------------------------------------
@@ -812,6 +813,26 @@ async function main() {
   }
 
   console.log(`  ✅ Created ${SHELF_FARMS.length} shelf farms holding ${shelfFarmLots} lots`);
+
+  // =========================================================================
+  // 7d. CropBid's own Fresh list
+  // =========================================================================
+  // Prices are made up, for a development database only. On production an
+  // admin types them at Admin → Fresh, and an item nobody priced is not shown.
+  console.log("  Pricing CropBid's own Fresh list...");
+  const FRESH_PRICES: Record<string, number> = {
+    tomato: 28, onion: 32, potato: 24, 'green-chilli': 80, coriander: 120, ginger: 110, garlic: 160, lemon: 90,
+    spinach: 60, methi: 70, brinjal: 45, 'lady-finger': 60, cauliflower: 40, cabbage: 28, carrot: 48,
+    capsicum: 80, cucumber: 36, 'bottle-gourd': 34, 'green-peas': 90, mushroom: 220,
+    banana: 45, orange: 60, apple: 160, pomegranate: 170, papaya: 40, guava: 70,
+    'cow-milk': 60, 'buffalo-milk': 74, curd: 90, paneer: 380, ghee: 640,
+  };
+  for (const city of FRESH_CITIES) {
+    await saveFreshItems(Object.entries(FRESH_PRICES).map(([key, pricePerKg]) => ({
+      key, pricePerKg, on: true, dailyKg: 50,
+    })), city);
+  }
+  console.log(`  ✅ Priced ${Object.keys(FRESH_PRICES).length} Fresh items in ${FRESH_CITIES.join(' and ')}`);
 
   // =========================================================================
   // 8. Create Agent Configs (30)

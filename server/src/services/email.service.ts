@@ -16,6 +16,7 @@
 // still logged server-side).
 // =============================================================================
 
+import { dayLabel } from '../utils/istDay';
 import nodemailer, { Transporter } from 'nodemailer';
 import { config } from '../config';
 
@@ -277,22 +278,74 @@ export async function sendNewOrderEmail(to: string, order: NewOrderEmail): Promi
     ['Farmer location', order.farmerLocation || '—'],
   ];
 
+  await sendOrderEmail(to, {
+    subject,
+    intro: 'A new order was placed on CropBid.',
+    heading: `New order — ${total}`,
+    line: `${qty} of ${crop} · ${order.channel}`,
+    rows,
+    adminUrl: order.adminUrl,
+  });
+}
+
+// One of CropBid's own Fresh orders, once it is paid for: the whole bag, and
+// the door it goes to (orderAlert.service alertFreshOrders).
+export async function sendFreshOrderEmail(to: string, order: {
+  reference: string;
+  deliverOn: string;
+  city: string;
+  items: string;
+  totalAmount: number;
+  buyerName: string;
+  buyerPhone: string | null;
+  deliveryAddress: string | null;
+  adminUrl: string;
+}): Promise<void> {
+  const total = formatMoney(order.totalAmount, 'INR');
+  const day = dayLabel(order.deliverOn);
+  await sendOrderEmail(to, {
+    subject: `Fresh order · ${order.city} · ${total} · deliver ${day} · #${order.reference}`,
+    intro: 'A Fresh order was paid for on CropBid.',
+    heading: `Fresh order: ${total}`,
+    line: `Deliver on ${day}, in the morning`,
+    rows: [
+      ['Order', `#${order.reference}`],
+      ['Deliver on', `${day}, morning`],
+      ['City', order.city],
+      ['Items', order.items],
+      ['Paid', total],
+      ['Name', order.buyerName],
+      ['Phone', order.buyerPhone || '—'],
+      ['Deliver to', order.deliveryAddress || '—'],
+    ],
+    adminUrl: order.adminUrl,
+  });
+}
+
+async function sendOrderEmail(to: string, m: {
+  subject: string;
+  intro: string;
+  heading: string;
+  line: string;
+  rows: Array<[string, string]>;
+  adminUrl: string;
+}): Promise<void> {
   const text = [
-    `A new order was placed on CropBid.`,
+    m.intro,
     '',
-    ...rows.map(([label, value]) => `${label.padEnd(16)} ${value}`),
+    ...m.rows.map(([label, value]) => `${label.padEnd(16)} ${value}`),
     '',
-    `Open it: ${order.adminUrl}`,
+    `Open it: ${m.adminUrl}`,
     '',
     '— CropBid',
   ].join('\n');
 
   const html = `
     <div style="font-family: -apple-system, Segoe UI, Roboto, sans-serif; max-width: 560px; margin: 0 auto; color: #1e2a1e;">
-      <h2 style="color: #2f6b3a; margin-bottom: 4px;">New order — ${escapeHtml(total)}</h2>
-      <p style="margin-top: 0; color: #5a6b5a;">${escapeHtml(qty)} of ${escapeHtml(crop)} · ${escapeHtml(order.channel)}</p>
+      <h2 style="color: #2f6b3a; margin-bottom: 4px;">${escapeHtml(m.heading)}</h2>
+      <p style="margin-top: 0; color: #5a6b5a;">${escapeHtml(m.line)}</p>
       <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin: 20px 0;">
-        ${rows
+        ${m.rows
           .map(
             ([label, value]) => `
         <tr>
@@ -303,7 +356,7 @@ export async function sendNewOrderEmail(to: string, order: NewOrderEmail): Promi
           .join('')}
       </table>
       <p style="margin: 24px 0;">
-        <a href="${escapeHtml(order.adminUrl)}"
+        <a href="${escapeHtml(m.adminUrl)}"
            style="background: #2f6b3a; color: #fff; padding: 12px 22px; border-radius: 8px; text-decoration: none; font-weight: 600;">
           Open in admin
         </a>
@@ -311,7 +364,7 @@ export async function sendNewOrderEmail(to: string, order: NewOrderEmail): Promi
       <p>— CropBid</p>
     </div>`;
 
-  await sendEmail({ to, subject, text, html });
+  await sendEmail({ to, subject: m.subject, text, html });
 }
 
 // Indian grouping for INR (₹1,25,000), Western grouping for everything else.

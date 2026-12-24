@@ -54,14 +54,15 @@ import * as SecureStore from 'expo-secure-store';
 import { useAuth } from './AuthContext';
 import { fetchListing } from '../api/endpoints';
 import { mintPurchaseKey } from '../lib/idempotency';
-import { railFor, shopPack } from '../lib/catalog';
-import type { Listing, QualityGrade, Unit } from '../api/types';
+import { railFor, shopPack, weightLabel } from '../lib/catalog';
+import type { FreshInfo, Listing, QualityGrade, Unit } from '../api/types';
 
 /** The household pack a lot was shelved as, frozen onto the row that bought it. */
 export interface CartPack {
   label: string;  // "1 kg", "500 g"
   kg: number;     // pack size in kilograms
   units: number;  // pack size in the LISTING's own unit — what one tap of + adds
+  liquid?: boolean; // milk, shown in litres
 }
 
 export interface CartItem {
@@ -87,6 +88,8 @@ export interface CartItem {
   sellerId?: string | null;
   qualityGrade: QualityGrade;
   organic: boolean;
+  /** Set on CropBid's own Fresh items (lib/fresh). */
+  fresh: FreshInfo | null;
   /** null for a bulk-only crop (cotton, maize), which is stepped by the unit. */
   pack: CartPack | null;
   /**
@@ -169,13 +172,18 @@ async function writeStored(userId: string, items: CartItem[]): Promise<void> {
 
 // Quantities are stepped in fractions (0.05 quintal, 0.005 tonne) and then
 // multiplied by a price, so every arithmetic result is rounded before it is
-// stored or sent. Same rule as QuantityStepper, for the same float dust.
+// stored or sent. Six decimals, because it is the LISTING's unit: 250 g of a
+// quintal lot is 0.0025, and at three it became 0.003, which is 300 g.
 function round(n: number): number {
-  return Math.round(n * 1000) / 1000;
+  return Math.round(n * 1e6) / 1e6;
 }
 
 /** The pack a lot is shelved as, in the shape the row stores. */
 function packOf(listing: Listing): CartPack | null {
+  if (listing.fresh) {
+    const { packsKg: [kg], liquid } = listing.fresh;
+    return { label: weightLabel(kg, liquid), kg, units: kg, liquid };
+  }
   const pack = shopPack({
     crop: listing.cropName,
     cat: railFor(listing.cropName),
@@ -205,6 +213,7 @@ function rowFrom(listing: Listing, quantity: number, purchaseKey: string): CartI
     sellerId: listing.farmerId,
     qualityGrade: listing.qualityGrade,
     organic: listing.organic,
+    fresh: listing.fresh ?? null,
     pack: packOf(listing),
     purchaseKey,
   };

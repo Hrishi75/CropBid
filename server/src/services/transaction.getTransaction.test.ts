@@ -30,6 +30,7 @@ function deal(paymentStatus: string) {
     farmerId: SELLER,
     buyerId: BUYER,
     paymentStatus,
+    listing: { cropName: 'Onion', freshKey: null },
     buyer: { id: BUYER, name: 'Anita', trustScore: 50, phone: '9822055667' },
     bid: { deliveryAddress: 'Near Shivaji Chowk', contactPhone: '9822055667' },
   };

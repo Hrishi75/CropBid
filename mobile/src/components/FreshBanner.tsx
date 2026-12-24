@@ -34,7 +34,7 @@ import { deliveryMorning, formatDeliveryDay, remaining } from '../lib/freshWindo
 import { colors, design, font, radius, spacing } from '../theme';
 
 export function FreshBanner() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [now, setNow] = useState(() => new Date());
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -47,7 +47,7 @@ export function FreshBanner() {
   }, []);
 
   const { hh, mm, ss } = remaining(now);
-  const day = formatDeliveryDay(deliveryMorning(now));
+  const day = formatDeliveryDay(deliveryMorning(now), i18n.language);
 
   return (
     <View style={styles.bar}>
@@ -55,19 +55,19 @@ export function FreshBanner() {
         <View style={styles.tag}>
           <Mono style={styles.tagText}>{t('FRESH')}</Mono>
         </View>
-        <Text style={styles.title} numberOfLines={1}>At your door {day} morning</Text>
+        <Text style={styles.title} numberOfLines={1}>{t('At your door {{day}}, in the morning', { day })}</Text>
       </View>
 
       <View style={styles.clockRow}>
         <View style={styles.clock}>
-          <Digit value={hh} label="HRS" />
+          <Digit value={hh} label={t('HRS')} />
           <Text style={styles.colon}>:</Text>
-          <Digit value={mm} label="MIN" />
+          <Digit value={mm} label={t('MIN')} />
           <Text style={styles.colon}>:</Text>
-          <Digit value={ss} label="SEC" />
+          <Digit value={ss} label={t('SEC')} />
         </View>
         <Text style={styles.cutoff}>
-          left to order{'\n'}
+          {t('left to order')}{'\n'}
           <Text style={styles.cutoffStrong}>{t('before 12 am')}</Text>
         </Text>
       </View>

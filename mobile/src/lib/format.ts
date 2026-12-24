@@ -8,6 +8,18 @@ export function money(amount: number, currency = 'INR'): string {
   return `${symbol}${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
+/**
+ * What a household is charged, to the paisa when there is one. `money` rounds
+ * to the rupee, which is right for a mandi rate or a lot worth thousands and
+ * wrong on a bill: half a kilo at ₹31.50 is ₹15.75, not ₹16.
+ */
+export function exactMoney(amount: number, currency = 'INR'): string {
+  const paise = Math.round(amount * 100) / 100;
+  return `${SYMBOLS[currency] ?? ''}${paise.toLocaleString('en-IN', {
+    minimumFractionDigits: Number.isInteger(paise) ? 0 : 2, maximumFractionDigits: 2,
+  })}`;
+}
+
 export function unitLabel(unit: string): string {
   if (unit === 'QUINTAL') return 'qtl';
   if (unit === 'LITRE') return 'L';

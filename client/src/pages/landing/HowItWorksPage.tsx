@@ -69,7 +69,7 @@ const NAV_LINKS = [
 const STEPS: Array<[emoji: string, title: string, desc: string]> = [
   ['✅', 'Sellers apply, we review', 'Farms, local shops and wholesalers each answer a different form and hand over the licence their trade needs. A person reads every application before anyone can sell.'],
   ['🌾', 'Approved sellers list stock', 'Crop, quantity, quality and their own asking price — from a phone, without travelling to the mandi.'],
-  ['🧺', 'Buyers bid, or just buy', 'Businesses bid in open rounds where every offer is visible, or post what they need and let farmers fill it. Households buy off a shop\'s shelf at the listed price.'],
+  ['🧺', 'Buyers bid, or just buy', 'Businesses bid in open rounds where every offer is visible, or post what they need and let farmers fill it. Households order at the listed price, with no bidding.'],
   ['🛡️', 'We move it, escrow settles', 'The buyer pays up front and the money sits on the platform. We book the carrier rather than leaving it to the seller, so the delivery is ours to answer for, and the seller is paid out once the buyer confirms it arrived.'],
 ];
 
@@ -310,8 +310,9 @@ function Hero() {
         CropBid is a marketplace for food. Farms, local shops and wholesalers apply
         to sell here and are reviewed before they can trade. They list at their own
         price, anchored to the day's government mandi rate. Businesses bid or order
-        in bulk, households buy by the kilo from a shop they can name, and the money
-        waits in escrow until it's delivered. That's the whole idea.
+        in bulk, households order vegetables, fruit and milk for the next morning or buy
+        from a shop they can name, and a seller's money waits in escrow until it's
+        delivered. That's the whole idea.
       </p>
       <div className="hiw-hero-actions">
         <Link to="/partner" className="cb-btn cb-btn-primary">
@@ -551,68 +552,63 @@ function Features() {
 
 // The household shelf. This section did not exist in any real form before
 // 2026-09-14: it was four lines saying "anyone can buy here, no minimums",
-// which was both thin and wrong. Retail is now a shop-first shelf with a floor
-// on the order and a city it has to be in, and every one of those is a thing a
-// shopper finds out at checkout if the page does not say it first.
+// which was both thin and wrong.
 //
-// SHOP-FIRST IS THE ARGUMENT, not an implementation detail, so it leads. The
-// same tomato is ₹24 at one Pune shop and ₹28 at another and we do not average
-// that away, because averaging it away is what Blinkit does and the whole point
-// here is the name over the door.
+// TWO THINGS, AND TWO SELLERS (CLAUDE.md §3 and §3e). Fresh is CropBid's own
+// preset list, sold by CropBid and delivered by morning. Local shops are other
+// people's counters, each with its own prices, and the same tomato costing
+// ₹24 at one and ₹28 at another is left alone, because the name over the door
+// is the point. Say which one is ours: a shopper has to know who the seller is.
 function BuyDirect() {
   return (
     <section id="consumers" className="hiw-sec alt">
       <div className="hiw-inner">
         <SectionHead
           eyebrow="For your kitchen"
-          title={<>You are buying from a shop,<br /><span className="italic">not from an algorithm.</span></>}
-          sub="Pick your city, pick a shop, buy what is on its shelf. We do not merge every seller's tomatoes into one anonymous card, because the shop you have bought from for years is the thing worth keeping."
+          title={<>Ordered by midnight,<br /><span className="italic">at your door by morning.</span></>}
+          sub="Order vegetables, fruit and milk from CropBid Fresh for tomorrow morning, or pick a shop near you and buy what is on its shelf today."
         />
 
         <div className="hiw-panel">
           <div className="hiw-grid two">
             <div className="hiw-card">
-              <span className="hiw-card-e" aria-hidden="true">🏪</span>
-              <h3>Local shops, today</h3>
+              <span className="hiw-card-e" aria-hidden="true">🧺</span>
+              <h3>CropBid Fresh, by morning</h3>
               <p>
-                Kiranas, dairies and fruit stalls near you, each with their own shopfront
-                and their own prices. Order in the day and it comes the same day.
+                Vegetables, fruit and dairy that CropBid sells itself, at our prices. Pay
+                before midnight and it comes the next morning. There is one delivery a day,
+                and each item has a limit on how much we take for it.
               </p>
             </div>
             <div className="hiw-card">
-              <span className="hiw-card-e" aria-hidden="true">🌾</span>
-              {/* The app really does run a live countdown to the nightly
-                  cutoff (mobile lib/freshWindow, components/FreshBanner). It is
-                  still the wrong thing to describe here: a visitor reading this
-                  is on the website, where no such clock exists, and nothing in
-                  the server refuses a late order anyway. Name the promise, not
-                  a widget on a surface they are not looking at. */}
-              <h3>Fresh from the farm, tomorrow</h3>
+              <span className="hiw-card-e" aria-hidden="true">🏪</span>
+              <h3>Local shops, today</h3>
               <p>
-                Produce bought at tomorrow's mandi run and delivered that morning. It is a
-                batch rather than a speed: there is one run a day, and what you order joins
-                the next one.
+                Kiranas, dairies and fruit stalls, each with their own shopfront and their own
+                prices, delivered the same day. Shops are reviewed before they can sell, and if
+                none near you has joined yet, the page says so.
               </p>
             </div>
           </div>
 
           <p className="hiw-note">
             <strong>The small print, up front.</strong> Household delivery runs in
-            <strong> Nagpur only</strong> for now, and you can only buy from sellers in
-            your own city, because a few kilos of vegetables cannot be freighted across the
-            country. Produce is priced by the kilo and sold from 500 g up. Your basket is
-            ordered one shop at a time, because each shop makes its own delivery, and
+            <strong> Nagpur and Wardha only</strong> for now, and you can only buy what is sold in
+            the city it is going to, because a few kilos of vegetables cannot be freighted across the
+            country. Fresh comes in the sizes shown on each item; shops sell by the kilo from
+            500 g up. Your basket is ordered one shop at a time, with Fresh counting as one,
+            because each is its own delivery, and
             <strong> delivery is free on ₹200 or more from a shop, and ₹30 below that</strong>:
             a delivery run costs the same whether it carries ₹60 of coriander or ₹600 of
             groceries. Each shop's order also carries a <strong>₹10 handling fee</strong>,
             whatever it comes to. Signing up takes a name, a mobile number and a password (email is optional), and
-            you only need it at checkout.
+            you are asked for it when you add your first item.
           </p>
         </div>
 
         <div className="hiw-cta-row">
           <Link to="/" className="cb-btn cb-btn-primary">
-            Browse shops near you
+            Start an order
             <ArrowIcon />
           </Link>
         </div>
@@ -717,8 +713,8 @@ function Pricing() {
           on top, at what CropBid quotes, and split the way the deal says: the seller pays
           it, the two sides pay half each, or the buyer pays it. A buyer with a share pays
           it with the goods, once it is quoted. The 2% is never taken on it. Households
-          pay ₹30 for delivery when a shop's items in their order come to less than ₹200,
-          and nothing from ₹200 up, plus a ₹10 handling fee on every shop's order; both
+          pay ₹30 for delivery when a shop's items in their order come to less than ₹200
+          (CropBid Fresh counts as a shop), and nothing from ₹200 up, plus a ₹10 handling fee on every shop's order; both
           are CropBid's, not the seller's. Those are the only other numbers there are.
         </p>
       </div>
@@ -745,8 +741,8 @@ function Mission() {
             “Every harvest, growers lose margin to prices they never get to see.
             CropBid checks every seller at the door, runs the bidding in the open against
             the day's government rate, and moves the goods itself — so a farmer gets a
-            fair price without ever leaving the field, and a household knows whose shop
-            it came from.”
+            fair price without ever leaving the field, and a household knows who it is
+            buying from.”
           </p>
           <div className="testimonial-attribution">
             <div className="name">The CropBid team</div>
