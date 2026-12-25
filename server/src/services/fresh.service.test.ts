@@ -40,6 +40,7 @@ import {
 import { getListingById } from './listing.service';
 import { alertFreshOrders } from './orderAlert.service';
 import { cancelRetailOrder, createRetailOrder } from './retailOrder.service';
+import { getMyTransactions, getTransaction } from './transaction.service';
 
 const SHOPPER = 'fr-shopper';
 const ADMIN = 'fr-admin';
@@ -67,12 +68,12 @@ const price = (key: string, pricePerKg: number | null, over: Partial<{ on: boole
 const item = (key: string) => prisma.listing.findFirstOrThrow({ where: { farmerId: HOUSE_PROFILE_ID, freshKey: key } });
 
 let n = 0;
-async function order(lines: [string, number][]) {
+async function order(lines: [string, number][], spot?: { lat: number; lng: number }) {
   const rows = await Promise.all(lines.map(async ([key, quantity]) => ({
     listingId: (await item(key)).id, quantity, unit: 'KG' as const, idempotencyKey: `fr-${Date.now()}-${n++}`,
   })));
   const { order: o } = await createRetailOrder(SHOPPER, {
-    lines: rows, deliveryAddress: 'Ramdaspeth, Nagpur 440010', contactPhone: '9800000901', handlingFee: 10,
+    lines: rows, deliveryAddress: 'Ramdaspeth, Nagpur 440010', contactPhone: '9800000901', handlingFee: 10, spot,
   });
   return o;
 }
@@ -376,6 +377,34 @@ describe("the morning's run", () => {
 
     expect((await getFreshRun(TOMORROW, 'Wardha')).orders.map((r) => r.name)).toEqual(['Ravi']);
     expect(await getFreshRun(TOMORROW, 'Nagpur')).toMatchObject({ orders: [], buy: [], city: 'Nagpur' });
+  });
+
+  it('carries the exact spot of the door to whoever delivers, and to nobody else', async () => {
+    const door = { lat: 21.130712, lng: 79.066934 };
+    const a = await order([['tomato', 2]], door);
+    await pay(a.id);
+    const b = await order([['tomato', 1]]);
+    await pay(b.id);
+    expect((await getFreshRun()).orders.map((o) => o.spot)).toEqual([door, null]);
+
+    const lot = a.transactions[0].id;
+    expect(await getTransaction(lot, ADMIN, 'ADMIN')).toMatchObject({ deliverySpot: door });
+
+    // The seller's side of every answer that could hold the order.
+    const seen = JSON.stringify([
+      a,
+      await getTransaction(lot, HOUSE_USER_ID, 'FARMER'),
+      await getMyTransactions(HOUSE_USER_ID, 'FARMER'),
+      await cancelRetailOrder(a.id, { userId: HOUSE_USER_ID, role: 'FARMER' }, 'Shop closed today'),
+    ]);
+    expect(seen).toContain(a.id);
+    expect(seen).not.toMatch(/21\.1307|79\.0669|deliveryLat|deliverySpot/);
+  });
+
+  it('refuses a spot in another city, before any stock is taken', async () => {
+    await expect(order([['tomato', 2]], { lat: 20.7417, lng: 78.6056 }))
+      .rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('not in Nagpur') });
+    expect((await item('tomato')).remainingQuantity).toBe(50);
   });
 
   it('keeps an undelivered order in sight on later days', async () => {

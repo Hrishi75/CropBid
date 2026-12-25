@@ -28,7 +28,7 @@ import { CompanyDetails } from '../components/CompanyDetails';
 import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '24 December 2026';
+const UPDATED = '25 December 2026';
 const CONTACT = 'info@cropbid.in';
 
 function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
@@ -185,6 +185,15 @@ export function PrivacyPolicyPage() {
             a logistics partner is booked.
           </p>
           <p>
+            <strong>The exact spot of your delivery address, if you save it.</strong> At checkout
+            or in your saved addresses you can press &ldquo;I&rsquo;m at this address now, save the
+            exact spot&rdquo;. Your phone or browser asks you first, then gives us its precise
+            position once, at that moment. We keep it with that address and with each order
+            delivered there, so that we can find your door. We do not follow you: we never read
+            your position at any other time or in the background. It is optional, you can see it
+            on a map and remove it, and the address you typed is enough to order.
+          </p>
+          <p>
             <strong>Voice recordings, if you use the microphone.</strong> Dictating a listing
             sends that audio clip to our speech provider to be turned into text. The clip is
             sent for transcription and the text is what we keep on the listing; we do not build
@@ -213,10 +222,10 @@ export function PrivacyPolicyPage() {
             or browser asks you first. In the Android app, your phone then looks up the PIN code
             you are near, using Google&rsquo;s service on the phone, to see whether we deliver
             there. On the website, your browser compares your location with the cities we serve.
-            Either way, the city you go on to shop in is all CropBid is told: your location and
-            that PIN code are not sent to us and we do not keep them. The app only ever asks for
-            your approximate location, and only while you are using it. You can say no and pick
-            the city from the list.
+            Either way, the city you go on to shop in is all CropBid is told: this location and
+            that PIN code are not sent to us and we do not keep them. For this the app asks for
+            your approximate location only. You can say no, and type your PIN code or pick the
+            city from the list instead.
           </p>
           <p>
             <strong>Technical data.</strong> Standard server logs, and an internal audit log of
@@ -278,6 +287,10 @@ export function PrivacyPolicyPage() {
             phone number and address to pack and deliver the order. We use your address and
             phone only to deliver your order and to reach you about it, and the delivery partner we book is given what it needs to do that.
           </p>
+          <p>
+            If you saved the exact spot of your address, our staff and whoever delivers your order
+            see that too. A shop you order from never does.
+          </p>
         </Section>
 
         <Section title="Why we collect it">
@@ -321,8 +334,15 @@ export function PrivacyPolicyPage() {
           </p>
           <p>
             <strong>Google (location)</strong>: only if you press &ldquo;Use my location&rdquo; in
-            the Android app, your phone sends Google your approximate location to find the PIN
-            code, under Google&rsquo;s own privacy policy.
+            the Android app, your phone sends Google your location to find the PIN code, under
+            Google&rsquo;s own privacy policy. It is approximate, unless you have already allowed
+            the app your precise location to save the spot of an address.
+          </p>
+          <p>
+            <strong>Google Maps</strong>: if you saved the exact spot of your address, that spot is
+            opened in Google Maps when you press &ldquo;See it on the map&rdquo; and when we look
+            up the way to you. We send Google the map position only, not your name, phone number or
+            the address you typed.
           </p>
           <p>
             <strong>Expo and Google (Firebase)</strong>: if you turn on notifications in the
@@ -418,7 +438,7 @@ export function PrivacyPolicyPage() {
             If you do have settled trades, we cannot erase the record of a completed
             transaction the other party is also entitled to. In that case we anonymise your
             account instead: your name, phone number, location, profile photo and bank details
-            are removed, your login is permanently disabled, and the transaction survives with
+            are removed, with your saved addresses and any exact spot kept with them or with an order, your login is permanently disabled, and the transaction survives with
             no personal details attached. Uploaded images that are no longer referenced are
             deleted.
           </p>

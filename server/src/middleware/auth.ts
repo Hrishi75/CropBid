@@ -123,6 +123,24 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
   })().then(() => next(), next);
 }
 
+// ---------------------------------------------------------------------------
+// onlyForNamedAccount: a request may say whose it is (X-For-User)
+// ---------------------------------------------------------------------------
+// A phone is shared. Something one person started can go out after they signed
+// out and somebody else signed in, and it would then run as that person: their
+// address book would gain the first one's address, phone and exact door. Named,
+// it is refused instead. Runs after authenticate. Without the header nothing
+// changes, which is what older app builds send.
+//
+// A 403, not a 401: signing in again is not what is wrong.
+export function onlyForNamedAccount(req: Request, _res: Response, next: NextFunction): void {
+  const named = req.get('x-for-user');
+  if (named && named !== req.user!.userId) {
+    throw new ApiError(403, 'That was for another account', 'ANOTHER_ACCOUNT');
+  }
+  next();
+}
+
 // For a public route that shows more to someone signed in. No token is a guest
 // and goes straight through. A token that IS sent is held to every rule above,
 // so an expired one is a 401 and the client refreshes and asks again, rather

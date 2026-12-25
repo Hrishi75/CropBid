@@ -1167,6 +1167,11 @@ export async function deleteAccount(userId: string, password: string) {
         where: { buyerId: userId },
         data: { deliveryAddress: null, contactPhone: null },
       });
+      // The exact spot of their door, copied onto each household order.
+      await tx.retailOrder.updateMany({
+        where: { buyerId: userId },
+        data: { deliveryLat: null, deliveryLng: null },
+      });
       // A shipment copies the pickup and drop addresses as text. The deal
       // keeps its shipment; the end that was theirs loses the address.
       const removed = 'Removed when the account was deleted';

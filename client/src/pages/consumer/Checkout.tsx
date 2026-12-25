@@ -42,9 +42,13 @@
 // THE PIN CODE HAS ITS OWN BOX, because it is what decides whether we go there
 // (utils/deliveryArea): the city is only what somebody picked. It is sent as the
 // end of the address, which is where the server reads and checks it.
+//
+// AND THE EXACT SPOT, if they are standing there and press for it (DoorSpotField).
+// Written addresses are hard to find, and nobody is awake to ask when it is
+// delivered.
 // =============================================================================
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
@@ -61,14 +65,37 @@ import { cropImageFor } from '../../utils/cropImages';
 import { cropNames, soldBy } from '../../utils/fresh';
 import { deliveryMorning, formatDeliveryDay } from '../../utils/freshWindow';
 import { joinPin, pinDigits, splitPin, usePinCheck } from '../../utils/deliveryArea';
+import { doorKey, savedSpot, type DoorSpot } from '../../utils/doorSpot';
 import { BillDetails } from './BillDetails';
+import { DoorSpotField } from './DoorSpotField';
 import { useCartLines } from './cartLines';
 import { payRetailOrders } from './payRetailOrders';
 import api from '../../lib/axios';
 import toast from 'react-hot-toast';
 import type { Listing, RetailOrder } from '../../types';
 
-interface SavedAddress { line: string; landmark: string | null; city: string; phone: string | null; isDefault: boolean }
+interface SavedAddress {
+  id: string; label: string; line: string; landmark: string | null; city: string; phone: string | null; isDefault: boolean;
+  lat?: number | null; lng?: number | null;
+}
+
+/** A saved address as this page writes it: the landmark goes on the end of the line. */
+function filledFrom(a: SavedAddress): { text: string; pin: string } {
+  const at = splitPin(a.line);
+  return { text: [at.text, a.landmark].filter(Boolean).join(', '), pin: at.pin };
+}
+
+/** Whether this is the saved address that these words, as a doorKey, belong to. */
+function isAt(a: SavedAddress, city: string, key: string): boolean {
+  const line = filledFrom(a);
+  return key !== '' && a.city.toLowerCase() === city.toLowerCase() && doorKey(line.text, line.pin) === key;
+}
+
+// These go one after another, so one that never answers would hold up the rest.
+// `owner` is the account it is for: a save still waiting when somebody else
+// signs in here must not run as them, and the server refuses it.
+const forOwner = (owner?: string) => ({ timeout: 20_000, headers: owner ? { 'X-For-User': owner } : {} });
+const addressBook = (owner?: string) => api.get<{ addresses: SavedAddress[] }>('/addresses', forOwner(owner)).then((r) => r.data.addresses ?? []);
 
 export function Checkout() {
   const { i18n } = useTranslation();
@@ -76,6 +103,9 @@ export function Checkout() {
   const navigate = useNavigate();
   const { items, removeMany } = useCart();
   const city = user?.location?.trim() || '';
+  // Whose address book this is. Its saves can outlast this page and the sign-in
+  // it was opened with, so each one says who it is for.
+  const owner = user?.id;
   const bill = useCartLines(items, city);
 
   const [placing, setPlacing] = useState(false);
@@ -84,6 +114,21 @@ export function Checkout() {
   const { check: pinCheck, recheck: recheckPin } = usePinCheck(pin, city);
   const [phone, setPhone] = useState(user?.phone || '');
   const [touched, setTouched] = useState(false);
+  // The address book, null until it has loaded.
+  const [book, setBook] = useState<SavedAddress[] | null>(null);
+  // The last one shown, so that the field can say when an edit left it out.
+  const [spot, setSpot] = useState<DoorSpot | null>(null);
+  // What was saved or removed on this page, by address. It outranks the book: the
+  // answer to an earlier press can arrive after a later one, and a spot somebody
+  // removed must not come back with it.
+  const [marks, setMarks] = useState<Record<string, DoorSpot | null>>({});
+  // The book as the server last gave it, null while that is not known, and the
+  // reads and writes waiting for it. One at a time, so that the last thing
+  // pressed is also the last thing the server hears.
+  const rows = useRef<SavedAddress[] | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const [locating, setLocating] = useState(false);
+  const typing = useRef(false);
 
   // An empty basket has nothing to check out, and the cart page is where the
   // shopper can see that and act on it. Guarded in an effect so the redirect
@@ -96,26 +141,73 @@ export function Checkout() {
   // the box is there to type in either way.
   useEffect(() => {
     let on = true;
-    api.get<{ addresses: SavedAddress[] }>('/addresses')
-      .then(({ data }) => {
-        const mine = (data.addresses ?? []).find((a) => a.isDefault && a.city.toLowerCase() === city.toLowerCase());
-        if (!on || !mine) return;
-        const at = splitPin(mine.line);
-        setAddress((typed) => typed || [at.text, mine.landmark].filter(Boolean).join(', '));
+    queue.current = queue.current
+      .then(() => addressBook(owner))
+      .then((list) => {
+        if (!on) return;
+        rows.current = list;
+        setBook(list);
+        const mine = list.find((a) => a.isDefault && a.city.toLowerCase() === city.toLowerCase());
+        if (!mine) return;
+        const at = filledFrom(mine);
+        setAddress((typed) => typed || at.text);
         setPin((typed) => typed || at.pin);
+        if (!typing.current) setSpot(savedSpot(mine, doorKey(at.text, at.pin)));
         if (mine.phone) setPhone((typed) => typed || mine.phone!);
       })
       .catch(() => {});
     return () => { on = false; };
-  }, [city]);
+  }, [city, owner]);
 
   const addressValid = address.trim().length >= 6 && address.trim().toLowerCase() !== city.toLowerCase();
 
   // Somebody used to typing it on the end of the address has given it already.
+  const end = splitPin(address);
+  const written = end.pin && (pin === '' || pin === end.pin) ? end : { text: address, pin };
   function leaveAddress() {
     setTouched(true);
-    const at = splitPin(address);
-    if (at.pin && (pin === '' || pin === at.pin)) { setAddress(at.text); setPin(at.pin); }
+    setAddress(written.text);
+    setPin(written.pin);
+  }
+
+  // The exact spot of the address as it is written now: marked here, or kept
+  // with the saved address these words belong to.
+  const at = doorKey(address, pin);
+  const saved = book?.find((a) => isAt(a, city, at));
+  const door = at in marks ? marks[at] : saved ? savedSpot(saved, at) : null;
+
+  // Kept with the address too, or it would have to be pressed on every order. An
+  // address typed here by somebody with none saved becomes their first.
+  function changeSpot(next: DoorSpot | null) {
+    const key = next?.at ?? at;
+    const where = next ? { lat: next.lat, lng: next.lng } : null;
+    const first = { label: 'My home', line: joinPin(written.text, written.pin), city, phone: phoneValid ? phone.trim() : null, spot: where };
+    setSpot(next);
+    setMarks((all) => ({ ...all, [key]: next }));
+
+    let known = false;
+    queue.current = queue.current.then(async () => {
+      const list = rows.current ?? await addressBook(owner);
+      const row = list.find((a) => isAt(a, city, key));
+      known = !!row;
+      if (row) {
+        const { id, label, line, landmark, phone: rings } = row;
+        rows.current = list;
+        await api.put(`/addresses/${id}`, { label, line, city: row.city, landmark, phone: rings, spot: where }, forOwner(owner));
+      } else if (where && list.length === 0) {
+        // Not known again until it answers: a create that fails may have worked.
+        rows.current = null;
+        const made = await api.post<SavedAddress>('/addresses', first, forOwner(owner)).then((r) => r.data);
+        rows.current = [made];
+        setBook([made]);
+      }
+    }).catch((err) => {
+      // Signed out, or somebody else is here now: not for them to read about.
+      const gone = [401, 403].includes(err.response?.status);
+      // An address that could not be made is no loss. One that still holds a
+      // spot they changed or removed is.
+      if (!gone && (known || !where)) toast.error(err.response?.data?.message || 'Your saved address was not updated. This order is not affected.');
+    });
   }
   // Same shape the signup form enforces, for the same reason: a delivery phone
   // that can't be dialled is worse than no order.
@@ -170,6 +262,7 @@ export function Checkout() {
           })),
           deliveryAddress: joinPin(address, pin),
           contactPhone: phone.trim(),
+          spot: door ? { lat: door.lat, lng: door.lng } : undefined,
           deliveryFee: shop.deliveryFee,
           // Sent so the server charges it: it charges none to a client that does not.
           handlingFee: shop.handlingFee,
@@ -249,7 +342,7 @@ export function Checkout() {
                 label="Delivery address"
                 placeholder="Flat or house, street, area"
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(e) => { typing.current = true; setAddress(e.target.value); }}
                 onBlur={leaveAddress}
                 error={touched && !addressValid ? 'Enter your full address: flat or house, street and area' : undefined}
               />
@@ -259,13 +352,21 @@ export function Checkout() {
                 inputMode="numeric"
                 autoComplete="postal-code"
                 value={pin}
-                onChange={(e) => setPin(pinDigits(e.target.value))}
+                onChange={(e) => { typing.current = true; setPin(pinDigits(e.target.value)); }}
                 onBlur={() => setTouched(true)}
                 error={pinCheck.kind === 'elsewhere'
                   ? `${pin} is in ${pinCheck.city}, and this order is for ${city}. Change your delivery city on the home page first.`
                   : pinCheck.kind === 'outside'
                   ? `We don't deliver to ${pin} yet. This order can go to addresses in ${city}.`
                   : touched && pinCheck.kind === 'incomplete' ? 'Enter the 6-digit PIN code' : undefined}
+              />
+              <DoorSpotField
+                city={city}
+                at={at}
+                spot={door ?? spot}
+                keptAs={saved?.label}
+                onChange={changeSpot}
+                onLooking={setLocating}
               />
               <Input
                 label="Phone"
@@ -384,7 +485,7 @@ export function Checkout() {
               size="lg"
               style={{ width: '100%' }}
               loading={placing}
-              disabled={bill.loading || bill.orderable.length === 0}
+              disabled={bill.loading || bill.orderable.length === 0 || locating}
               onClick={handlePlaceOrder}
             >
               {bill.orderCount > 1 ? `Place ${bill.orderCount} orders and pay` : 'Place order and pay'}

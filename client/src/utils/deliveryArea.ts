@@ -9,8 +9,8 @@
 // admin keeps, which is the answer to trust. "Use my location" can only compare
 // with the circle the server sends with each city, because a browser cannot look
 // up a PIN code the way the app's phone does, so it never sees a code an admin
-// added outside the circle. The position is never sent to CropBid and never
-// saved. The cities stay on screen to pick by hand, because a son in Pune can
+// added outside the circle. That position is never sent to CropBid and never
+// saved (the exact spot of a door is a separate button at checkout: doorSpot). The cities stay on screen to pick by hand, because a son in Pune can
 // order for his parents in Nagpur.
 //
 // WHERE THE BAG GOES is the PIN code in the delivery address. That is the rule,
@@ -43,7 +43,7 @@ export type Whereabouts =
   | { kind: 'unknown' };
 
 /** Kilometres between two points, near enough at city scale. */
-function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
+export function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const rad = Math.PI / 180;
   const x = (lng2 - lng1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
   return Math.hypot((lat2 - lat1) * rad, x) * 6371;

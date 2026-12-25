@@ -29,6 +29,7 @@ import { FRESH_CATEGORIES, FRESH_ITEMS, freshItem, withFresh } from '../utils/fr
 import { HOUSE_NAME, HOUSE_PROFILE_ID, HOUSE_USER_ID } from '../utils/house';
 import { istDay, istMidnight, shiftDay } from '../utils/istDay';
 import { RETAIL_CITIES, RETAIL_PLACES, retailPlace } from '../utils/retailCities';
+import { spotOf } from '../utils/deliverySpot';
 import { STOCK_EPSILON } from './lotStock';
 import { commodityFor } from './mandiCommodities';
 import { notifyFreshOrderMoved } from './notification.helpers';
@@ -335,6 +336,8 @@ const RUN_ORDER_SELECT = {
   deliveryFee: true,
   totalAmount: true,
   paidAt: true,
+  deliveryLat: true,
+  deliveryLng: true,
   buyer: { select: { name: true, phone: true } },
   transactions: {
     orderBy: { createdAt: 'asc' },
@@ -370,6 +373,7 @@ function forRun(o: RunOrder) {
     name: o.buyer.name,
     phone: first?.bid?.contactPhone || o.buyer.phone,
     address: first?.bid?.deliveryAddress ?? null,
+    spot: spotOf(o.deliveryLat, o.deliveryLng),
     total: o.totalAmount,
     stage,
     items: lots.map((t) => ({

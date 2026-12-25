@@ -9,6 +9,11 @@
 // permission asked for out of nowhere is refused, and after two refusals
 // Android stops asking.
 //
+// THE PIN CODE CAN BE TYPED, and that is the answer to trust. The one the phone
+// finds comes from an approximate position, so it is often the one next door
+// (440025 for somebody standing in 440015), and saying so with no way to correct
+// it reads as the app being wrong.
+//
 // OUTSIDE IS NOT A DEAD END. Mandi rates and selling work all over India, so
 // somebody we cannot deliver to is told that, and can still pick a city to
 // order for someone who lives there.
@@ -16,11 +21,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Mono } from './buyerKit';
 import { PressScale } from './motion';
 import { IconChevR, IconPin } from './icons';
-import { whereAmI, type Whereabouts } from '../lib/deliveryArea';
+import { cityForPin, pinDigits, whereAmI, type Whereabouts } from '../lib/deliveryArea';
 import { retailCities } from '../api/endpoints';
 import type { RetailCity } from '../api/types';
 import { colors, design, font } from '../theme';
@@ -45,21 +50,39 @@ export function CityGate({
 }) {
   const { t } = useTranslation();
   const [looking, setLooking] = useState(false);
-  const [answer, setAnswer] = useState<Whereabouts | null>(null);
+  // `typed`: the PIN code is theirs, not the phone's guess.
+  const [answer, setAnswer] = useState<(Whereabouts & { typed?: boolean }) | null>(null);
+  const [pin, setPin] = useState('');
+  const [checking, setChecking] = useState(false);
   // A city tapped while the phone is still looking wins over a late answer.
   const asked = useRef(0);
   useEffect(() => () => { asked.current++; }, []);
 
   const names = cities.map((c) => c.city).join(' & ');
+  // An older server sends no PIN codes, and there is nothing to check against.
+  const canCheckPin = cities.some((c) => c.pins);
+  // The list as an admin has it now, not as it was when the app opened.
+  const latest = () => retailCities().catch(() => cities);
 
   async function locate() {
     const mine = ++asked.current;
     setAnswer(null);
     setLooking(true);
-    const got = await whereAmI(cities, retailCities().catch(() => cities));
+    const got = await whereAmI(cities, latest());
     if (mine !== asked.current) return;
     setLooking(false);
     setAnswer(got);
+  }
+
+  async function checkTyped() {
+    if (pin.length !== 6 || checking) return;
+    const mine = ++asked.current;
+    setLooking(false);
+    setChecking(true);
+    const city = cityForPin(pin, await latest());
+    setChecking(false);
+    if (mine !== asked.current) return;
+    setAnswer(city ? { kind: 'inside', city, pin, typed: true } : { kind: 'outside', pin, typed: true });
   }
 
   function pick(city: string) {
@@ -103,7 +126,9 @@ export function CityGate({
               <View style={styles.outside}>
                 <Text style={styles.outsideTitle}>{t('Yes, we deliver to you')}</Text>
                 <Text style={styles.outsideBody}>
-                  {answer.pin
+                  {answer.typed
+                    ? t('{{pin}} is in {{city}}, and we go there.', { pin: answer.pin, city: answer.city })
+                    : answer.pin
                     ? t('You are near PIN code {{pin}}, in {{city}}.', { pin: answer.pin, city: answer.city })
                     : t('You are in {{city}}.', { city: answer.city })}
                 </Text>
@@ -120,9 +145,9 @@ export function CityGate({
                     ? t("We don't deliver to {{pin}} yet", { pin: answer.pin })
                     : t('We are not where you are yet')}
                 </Text>
-                {answer.pin ? (
+                {answer.pin && !answer.typed ? (
                   <Text style={styles.outsideBody}>
-                    {t('That is the PIN code your phone says you are near. If yours is different, pick your city below.')}
+                    {t('That is the PIN code your phone says you are near. If yours is different, type it below.')}
                   </Text>
                 ) : null}
                 <Text style={styles.outsideBody}>
@@ -146,6 +171,34 @@ export function CityGate({
                 </Text>
               </>
             )}
+
+            {canCheckPin ? (
+              <View style={styles.pinWrap}>
+                <Text style={styles.pinLabel}>
+                  {(answer?.kind === 'inside' || answer?.kind === 'outside') && answer.pin && !answer.typed
+                    ? t('Not your PIN code? Type it here')
+                    : t('Or type your PIN code')}
+                </Text>
+                <View style={styles.pinRow}>
+                  <TextInput
+                    value={pin}
+                    onChangeText={(typed) => setPin(pinDigits(typed))}
+                    onSubmitEditing={checkTyped}
+                    keyboardType="number-pad"
+                    autoComplete="postal-code"
+                    placeholder="440015"
+                    placeholderTextColor={design.ink3}
+                    accessibilityLabel={t('Your PIN code')}
+                    style={styles.pinInput}
+                  />
+                  <PressScale onPress={checkTyped} scaleTo={0.96} cardStyle={[styles.pinBtn, pin.length !== 6 && styles.pinBtnDim]}>
+                    {checking
+                      ? <ActivityIndicator size="small" color={colors.surface} />
+                      : <Text style={styles.locateText}>{t('Check')}</Text>}
+                  </PressScale>
+                </View>
+              </View>
+            ) : null}
 
             {answer?.kind === 'refused' ? (
               <View style={styles.warnBox}>
@@ -232,6 +285,19 @@ const styles = StyleSheet.create({
   },
   warnBox: { backgroundColor: 'rgba(200,96,43,0.08)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   warnText: { fontFamily: font.sansMed, fontSize: 13.5, lineHeight: 19, color: colors.ember },
+  pinWrap: { marginTop: 10, gap: 6 },
+  pinLabel: { fontFamily: font.sansMed, fontSize: 13, color: design.ink2 },
+  pinRow: { flexDirection: 'row', gap: 8 },
+  pinInput: {
+    flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14,
+    backgroundColor: design.bg, borderWidth: 1, borderColor: design.line, borderRadius: 14,
+    fontFamily: font.sansSemi, fontSize: 17, letterSpacing: 1, color: design.ink,
+  },
+  pinBtn: {
+    minHeight: 48, minWidth: 92, paddingHorizontal: 18, borderRadius: 14,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.forest,
+  },
+  pinBtnDim: { opacity: 0.45 },
   or: { fontFamily: font.sansMed, fontSize: 13, color: design.ink2, marginTop: 10 },
   list: { gap: 8, marginTop: 2 },
   row: {

@@ -26,6 +26,7 @@ import { DealMadeModal } from '../../components/deals/DealMadeModal';
 import { ContactCropBid } from '../../components/deals/ContactCropBid';
 import { dealPopupSeen } from '../../utils/dealPopup';
 import { freightLabel } from '../../utils/freight';
+import { routeUrl } from '../../utils/doorSpot';
 import type { Transaction, DeliveryStatus } from '../../types';
 
 const DELIVERY_STEPS: { key: DeliveryStatus; label: string }[] = [
@@ -522,6 +523,12 @@ export function TransactionDetail() {
           <SpecRow label="Status" value={DELIVERY_STEPS[currentStepIndex]?.label || 'PENDING'} />
           {transaction.bid?.deliveryAddress && (
             <SpecRow label="Deliver to" value={transaction.bid.deliveryAddress} />
+          )}
+          {/* Sent to admins alone: CropBid delivers, and a shop is not told where
+              the shopper lives. */}
+          {transaction.deliverySpot && (
+            <a className="cb-btn cb-btn-ghost cb-btn-sm" style={{ margin: '4px 0 8px' }}
+              href={routeUrl(transaction.deliverySpot)} target="_blank" rel="noreferrer">Open in Google Maps</a>
           )}
           {freight && <SpecRow label="Who pays" value={freightLabel(freight.paidBy)} />}
           {transaction.bid?.deliveryTerms && (

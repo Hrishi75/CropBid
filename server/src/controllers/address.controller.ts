@@ -9,6 +9,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import * as addressService from '../services/address.service';
+import { spotSchema } from '../utils/deliverySpot';
 
 const addressSchema = z.object({
   label: z.string().min(1, 'Give this address a name, like Home or Office').max(40),
@@ -17,6 +18,7 @@ const addressSchema = z.object({
   phone: z.string().max(20).optional().nullable(),
   landmark: z.string().max(500).optional().nullable(),
   isDefault: z.boolean().optional(),
+  spot: spotSchema.nullable().optional(),
 });
 
 function bad(res: Response, error: z.ZodError) {

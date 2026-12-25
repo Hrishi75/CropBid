@@ -5,6 +5,7 @@ import type {
   ExportOptions, ProposeContractInput, SupplyContract,
   Address,
   AddressInput,
+  Spot,
   AgentConfig,
   AppNotification,
   Auction,
@@ -340,8 +341,8 @@ export async function freshShelf(city: string): Promise<Listing[]> {
 }
 
 // The cities CropBid delivers to homes in. Public.
-export async function retailCities(): Promise<RetailCity[]> {
-  const { data } = await api.get<RetailCity[]>('/browse/cities');
+export async function retailCities(signal?: AbortSignal): Promise<RetailCity[]> {
+  const { data } = await api.get<RetailCity[]>('/browse/cities', { signal });
   return data ?? [];
 }
 
@@ -494,6 +495,8 @@ export async function placeRetailOrder(input: {
   }[];
   deliveryAddress?: string;
   contactPhone?: string;
+  /** The door, if it was saved at this address (lib/doorSpot). */
+  spot?: Spot;
   deliveryFee?: number;
   /** The handling fee the shopper was shown. The server charges it only when sent. */
   handlingFee?: number;
@@ -865,18 +868,24 @@ export async function getAuctionState(listingId: string): Promise<Auction> {
 // ---------------------------------------------------------------------------
 // All scoped to the caller by the session, so none of these takes a userId.
 
-export async function fetchAddresses(): Promise<Address[]> {
-  const { data } = await api.get<{ addresses: Address[] }>('/addresses');
+// Checkout sends these one after another, so one that never answers would hold
+// up the rest. `owner` is the account it is for: a save still waiting when
+// somebody else signs in on this phone must not run as them, and the server
+// refuses it (ANOTHER_ACCOUNT).
+const forOwner = (owner?: string) => ({ timeout: 20_000, headers: owner ? { 'X-For-User': owner } : {} });
+
+export async function fetchAddresses(owner?: string): Promise<Address[]> {
+  const { data } = await api.get<{ addresses: Address[] }>('/addresses', forOwner(owner));
   return data.addresses ?? [];
 }
 
-export async function createAddress(input: AddressInput): Promise<Address> {
-  const { data } = await api.post<Address>('/addresses', input);
+export async function createAddress(input: AddressInput, owner?: string): Promise<Address> {
+  const { data } = await api.post<Address>('/addresses', input, forOwner(owner));
   return data;
 }
 
-export async function updateAddress(id: string, input: AddressInput): Promise<Address> {
-  const { data } = await api.put<Address>(`/addresses/${id}`, input);
+export async function updateAddress(id: string, input: AddressInput, owner?: string): Promise<Address> {
+  const { data } = await api.put<Address>(`/addresses/${id}`, input, forOwner(owner));
   return data;
 }
 

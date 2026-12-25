@@ -465,6 +465,9 @@ export interface Auction {
 // server/src/services/wallet.service for why inventing one would be a pricing
 // decision made in the wrong place.
 
+/** The exact spot of a door (lib/doorSpot). */
+export interface Spot { lat: number; lng: number }
+
 /** A saved delivery address. See server/prisma Address for why `line` is free text. */
 export interface Address {
   id: string;
@@ -475,6 +478,9 @@ export interface Address {
   landmark: string | null;
   /** Exactly one of a shopper's addresses is true. The server holds that. */
   isDefault: boolean;
+  /** Its exact spot, both or neither. Absent from an older server. */
+  lat?: number | null;
+  lng?: number | null;
   createdAt: string;
 }
 
@@ -485,6 +491,8 @@ export interface AddressInput {
   phone?: string | null;
   landmark?: string | null;
   isDefault?: boolean;
+  /** Null removes it. Left out, the server keeps it only if the line is the same. */
+  spot?: Spot | null;
 }
 
 export type SellerType = 'FARMER' | 'LOCAL_SHOP' | 'WHOLESALER';
