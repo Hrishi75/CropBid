@@ -38,6 +38,7 @@ export type SpotAnswer =
 const SURE_M = 20;
 const ENOUGH_M = 50;
 const LISTEN_MS = 15_000;
+const CITIES_MS = 5_000;
 // A browser may tuck its question into a corner where nobody sees it.
 const QUESTION_MS = 30_000;
 /** The server's own limit, so that being far away is said at once. */
@@ -97,17 +98,32 @@ function listen(left: AbortSignal): Promise<Heard> {
   });
 }
 
+/**
+ * Where our cities are, or none if that is slow to come. They only let us say
+ * "you are not there" at once, and the server refuses a far spot itself, so an
+ * optional button must never keep somebody from ordering while this is awaited.
+ */
+function cityList(left: AbortSignal): Promise<RetailCity[]> {
+  return new Promise((done) => {
+    const mine = new AbortController();
+    const stop = () => { mine.abort(); done([]); };
+    const timer = window.setTimeout(stop, CITIES_MS);
+    left.addEventListener('abort', stop);
+    api.get<RetailCity[]>('/browse/cities', { signal: mine.signal })
+      .then((r) => done(r.data), () => done([]))
+      .finally(() => window.clearTimeout(timer));
+  });
+}
+
 /** Where this device is, exactly, for an address in this city. Never throws. */
 export async function findDoor(city: string, left: AbortSignal): Promise<SpotAnswer> {
-  const [heard, places] = await Promise.all([
-    listen(left),
-    api.get<RetailCity[]>('/browse/cities').then((r) => r.data).catch((): RetailCity[] => []),
-  ]);
+  const places = cityList(left);
+  const heard = await listen(left);
   if (heard === 'refused') return { kind: 'refused' };
   if (!heard) return { kind: 'unsure' };
   // Being in another city is certain enough from a rough answer.
   const spot = { lat: heard.latitude, lng: heard.longitude };
-  const place = places.find((p) => p.city.toLowerCase() === city.toLowerCase());
+  const place = (await places).find((p) => p.city.toLowerCase() === city.toLowerCase());
   if (place?.lat != null && place.lng != null
     && kmBetween(spot.lat, spot.lng, place.lat, place.lng) > WITHIN_KM + heard.accuracy / 1000) return { kind: 'far' };
   if (heard.accuracy > ENOUGH_M) return { kind: 'unsure' };

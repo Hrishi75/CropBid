@@ -65,7 +65,7 @@ import { cropImageFor } from '../../utils/cropImages';
 import { cropNames, soldBy } from '../../utils/fresh';
 import { deliveryMorning, formatDeliveryDay } from '../../utils/freshWindow';
 import { joinPin, pinDigits, splitPin, usePinCheck } from '../../utils/deliveryArea';
-import { doorKey, savedSpot, spotFor, type DoorSpot } from '../../utils/doorSpot';
+import { doorKey, savedSpot, type DoorSpot } from '../../utils/doorSpot';
 import { BillDetails } from './BillDetails';
 import { DoorSpotField } from './DoorSpotField';
 import { useCartLines } from './cartLines';
@@ -85,6 +85,16 @@ function filledFrom(a: SavedAddress): { text: string; pin: string } {
   return { text: [at.text, a.landmark].filter(Boolean).join(', '), pin: at.pin };
 }
 
+/** Whether this is the saved address that these words, as a doorKey, belong to. */
+function isAt(a: SavedAddress, city: string, key: string): boolean {
+  const line = filledFrom(a);
+  return key !== '' && a.city.toLowerCase() === city.toLowerCase() && doorKey(line.text, line.pin) === key;
+}
+
+// These go one after another, so one that never answers would hold up the rest.
+const ADDRESS_WAIT = { timeout: 20_000 };
+const addressBook = () => api.get<{ addresses: SavedAddress[] }>('/addresses', ADDRESS_WAIT).then((r) => r.data.addresses ?? []);
+
 export function Checkout() {
   const { i18n } = useTranslation();
   const { user } = useAuth();
@@ -101,7 +111,17 @@ export function Checkout() {
   const [touched, setTouched] = useState(false);
   // The address book, null until it has loaded.
   const [book, setBook] = useState<SavedAddress[] | null>(null);
+  // The last one shown, so that the field can say when an edit left it out.
   const [spot, setSpot] = useState<DoorSpot | null>(null);
+  // What was saved or removed on this page, by address. It outranks the book: the
+  // answer to an earlier press can arrive after a later one, and a spot somebody
+  // removed must not come back with it.
+  const [marks, setMarks] = useState<Record<string, DoorSpot | null>>({});
+  // The book as the server last gave it, null while that is not known, and the
+  // reads and writes waiting for it. One at a time, so that the last thing
+  // pressed is also the last thing the server hears.
+  const rows = useRef<SavedAddress[] | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const [locating, setLocating] = useState(false);
   const typing = useRef(false);
 
@@ -116,11 +136,13 @@ export function Checkout() {
   // the box is there to type in either way.
   useEffect(() => {
     let on = true;
-    api.get<{ addresses: SavedAddress[] }>('/addresses')
-      .then(({ data }) => {
+    queue.current = queue.current
+      .then(addressBook)
+      .then((list) => {
         if (!on) return;
-        setBook(data.addresses ?? []);
-        const mine = (data.addresses ?? []).find((a) => a.isDefault && a.city.toLowerCase() === city.toLowerCase());
+        rows.current = list;
+        setBook(list);
+        const mine = list.find((a) => a.isDefault && a.city.toLowerCase() === city.toLowerCase());
         if (!mine) return;
         const at = filledFrom(mine);
         setAddress((typed) => typed || at.text);
@@ -146,27 +168,39 @@ export function Checkout() {
   // The exact spot of the address as it is written now: marked here, or kept
   // with the saved address these words belong to.
   const at = doorKey(address, pin);
-  const saved = book?.find((a) => {
-    const line = filledFrom(a);
-    return a.city.toLowerCase() === city.toLowerCase() && at !== '' && doorKey(line.text, line.pin) === at;
-  });
-  const door = spotFor(spot, at) ?? (saved ? savedSpot(saved, at) : null);
+  const saved = book?.find((a) => isAt(a, city, at));
+  const door = at in marks ? marks[at] : saved ? savedSpot(saved, at) : null;
 
   // Kept with the address too, or it would have to be pressed on every order. An
   // address typed here by somebody with none saved becomes their first.
   function changeSpot(next: DoorSpot | null) {
-    setSpot(next);
+    const key = next?.at ?? at;
     const where = next ? { lat: next.lat, lng: next.lng } : null;
-    if (saved) {
-      setBook((rows) => rows && rows.map((a) => (a.id === saved.id ? { ...a, lat: where?.lat ?? null, lng: where?.lng ?? null } : a)));
-      const { label, line, landmark, phone: rings } = saved;
-      api.put(`/addresses/${saved.id}`, { label, line, city: saved.city, landmark, phone: rings, spot: where })
-        .catch((err) => toast.error(err.response?.data?.message || 'Your saved address was not updated. This order is not affected.'));
-    } else if (where && book?.length === 0) {
-      api.post<SavedAddress>('/addresses', { label: 'My home', line: joinPin(written.text, written.pin), city, phone: phoneValid ? phone.trim() : null, spot: where })
-        .then(({ data }) => setBook([data]))
-        .catch(() => {});
-    }
+    const first = { label: 'My home', line: joinPin(written.text, written.pin), city, phone: phoneValid ? phone.trim() : null, spot: where };
+    setSpot(next);
+    setMarks((all) => ({ ...all, [key]: next }));
+
+    let known = false;
+    queue.current = queue.current.then(async () => {
+      const list = rows.current ?? await addressBook();
+      const row = list.find((a) => isAt(a, city, key));
+      known = !!row;
+      if (row) {
+        const { id, label, line, landmark, phone: rings } = row;
+        rows.current = list;
+        await api.put(`/addresses/${id}`, { label, line, city: row.city, landmark, phone: rings, spot: where }, ADDRESS_WAIT);
+      } else if (where && list.length === 0) {
+        // Not known again until it answers: a create that fails may have worked.
+        rows.current = null;
+        const made = await api.post<SavedAddress>('/addresses', first, ADDRESS_WAIT).then((r) => r.data);
+        rows.current = [made];
+        setBook([made]);
+      }
+    }).catch((err) => {
+      // An address that could not be made is no loss. One that still holds a
+      // spot they changed or removed is.
+      if (known || !where) toast.error(err.response?.data?.message || 'Your saved address was not updated. This order is not affected.');
+    });
   }
   // Same shape the signup form enforces, for the same reason: a delivery phone
   // that can't be dialled is worse than no order.

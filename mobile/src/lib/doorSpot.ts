@@ -21,7 +21,7 @@
 import * as Location from 'expo-location';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { retailCities } from '../api/endpoints';
-import type { Spot } from '../api/types';
+import type { RetailCity, Spot } from '../api/types';
 import { kmBetween, splitPin } from './deliveryArea';
 
 /** A spot, and the address it was saved at. It counts for that address only. */
@@ -45,6 +45,7 @@ export type SpotAnswer =
 const SURE_M = 20;
 const ENOUGH_M = 50;
 const LISTEN_MS = 15_000;
+const CITIES_MS = 5_000;
 /** The server's own limit, so that being far away is said at once. */
 const WITHIN_KM = 30;
 
@@ -112,6 +113,21 @@ function listen(left: AbortSignal): Promise<Location.LocationObject | null> {
 }
 
 /**
+ * Where our cities are, or none if that is slow to come. They only let us say
+ * "you are not there" at once, and the server refuses a far spot itself, so an
+ * optional button must never keep somebody from ordering while this is awaited.
+ */
+function cityList(left: AbortSignal): Promise<RetailCity[]> {
+  return new Promise((done) => {
+    const mine = new AbortController();
+    const stop = () => { mine.abort(); done([]); };
+    const timer = setTimeout(stop, CITIES_MS);
+    left.addEventListener('abort', stop);
+    retailCities(mine.signal).then(done, () => done([])).finally(() => clearTimeout(timer));
+  });
+}
+
+/**
  * Where the phone is, exactly, for an address in this city. Never throws. `left`
  * is aborted when the screen goes, so the phone is not read with nobody looking.
  */
@@ -122,12 +138,13 @@ export async function findDoor(city: string, left: AbortSignal): Promise<SpotAns
     // The phone's own location switch. Android offers to turn it on.
     if (Platform.OS === 'android' && !(await Location.hasServicesEnabledAsync())) await Location.enableNetworkProviderAsync();
 
-    const [heard, places] = await Promise.all([listen(left), retailCities().catch(() => [])]);
+    const places = cityList(left);
+    const heard = await listen(left);
     const metres = heard?.coords.accuracy;
     if (!heard || metres == null) return { kind: 'unsure' };
     // Being in another city is certain enough from a rough answer.
     const spot = { lat: heard.coords.latitude, lng: heard.coords.longitude };
-    const place = places.find((p) => p.city.toLowerCase() === city.toLowerCase());
+    const place = (await places).find((p) => p.city.toLowerCase() === city.toLowerCase());
     if (place?.lat != null && place.lng != null && kmBetween(spot.lat, spot.lng, place.lat, place.lng) > WITHIN_KM + metres / 1000) return { kind: 'far' };
     if (metres > ENOUGH_M) return { kind: 'unsure' };
     return { kind: 'found', spot, metres: Math.max(1, Math.round(metres)) };

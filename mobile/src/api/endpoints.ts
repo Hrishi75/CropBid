@@ -341,8 +341,8 @@ export async function freshShelf(city: string): Promise<Listing[]> {
 }
 
 // The cities CropBid delivers to homes in. Public.
-export async function retailCities(): Promise<RetailCity[]> {
-  const { data } = await api.get<RetailCity[]>('/browse/cities');
+export async function retailCities(signal?: AbortSignal): Promise<RetailCity[]> {
+  const { data } = await api.get<RetailCity[]>('/browse/cities', { signal });
   return data ?? [];
 }
 
@@ -868,18 +868,22 @@ export async function getAuctionState(listingId: string): Promise<Auction> {
 // ---------------------------------------------------------------------------
 // All scoped to the caller by the session, so none of these takes a userId.
 
+// Checkout sends these one after another, so one that never answers would hold
+// up the rest.
+const ADDRESS_WAIT = { timeout: 20_000 };
+
 export async function fetchAddresses(): Promise<Address[]> {
-  const { data } = await api.get<{ addresses: Address[] }>('/addresses');
+  const { data } = await api.get<{ addresses: Address[] }>('/addresses', ADDRESS_WAIT);
   return data.addresses ?? [];
 }
 
 export async function createAddress(input: AddressInput): Promise<Address> {
-  const { data } = await api.post<Address>('/addresses', input);
+  const { data } = await api.post<Address>('/addresses', input, ADDRESS_WAIT);
   return data;
 }
 
 export async function updateAddress(id: string, input: AddressInput): Promise<Address> {
-  const { data } = await api.put<Address>(`/addresses/${id}`, input);
+  const { data } = await api.put<Address>(`/addresses/${id}`, input, ADDRESS_WAIT);
   return data;
 }
 

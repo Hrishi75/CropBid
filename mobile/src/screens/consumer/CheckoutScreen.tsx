@@ -80,7 +80,7 @@ import type { Address } from '../../api/types';
 import { cropImageFor } from '../../utils/cropImages';
 import { amountLabel, cropNames, soldBy } from '../../lib/fresh';
 import { joinPin, pinDigits, splitPin, usePinCheck } from '../../lib/deliveryArea';
-import { doorKey, savedSpot, spotFor, type DoorSpot } from '../../lib/doorSpot';
+import { doorKey, savedSpot, type DoorSpot } from '../../lib/doorSpot';
 import { deliveryMorning, formatDeliveryDay } from '../../lib/freshWindow';
 import { exactMoney } from '../../lib/format';
 import { colors, design, font } from '../../theme';
@@ -89,6 +89,12 @@ import { colors, design, font } from '../../theme';
 function filledFrom(a: Address): { text: string; pin: string } {
   const at = splitPin(a.line);
   return { text: [at.text, a.landmark].filter(Boolean).join(', '), pin: at.pin };
+}
+
+/** Whether this is the saved address that these words, as a doorKey, belong to. */
+function isAt(a: Address, city: string, key: string): boolean {
+  const line = filledFrom(a);
+  return key !== '' && a.city.toLowerCase() === city.toLowerCase() && doorKey(line.text, line.pin) === key;
 }
 
 export default function CheckoutScreen() {
@@ -113,7 +119,17 @@ export default function CheckoutScreen() {
   const [touched, setTouched] = useState(false);
   // The address book, null until it has loaded.
   const [book, setBook] = useState<Address[] | null>(null);
+  // The last one shown, so that the field can say when an edit left it out.
   const [spot, setSpot] = useState<DoorSpot | null>(null);
+  // What was saved or removed on this screen, by address. It outranks the book: the
+  // answer to an earlier press can arrive after a later one, and a spot somebody
+  // removed must not come back with it.
+  const [marks, setMarks] = useState<Record<string, DoorSpot | null>>({});
+  // The book as the server last gave it, null while that is not known, and the
+  // reads and writes waiting for it. One at a time, so that the last thing
+  // pressed is also the last thing the server hears.
+  const rows = useRef<Address[] | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const [locating, setLocating] = useState(false);
   const typing = useRef(false);
 
@@ -121,9 +137,11 @@ export default function CheckoutScreen() {
   // the box is there to type in either way.
   useEffect(() => {
     let on = true;
-    fetchAddresses()
+    queue.current = queue.current
+      .then(fetchAddresses)
       .then((saved) => {
         if (!on) return;
+        rows.current = saved;
         setBook(saved);
         const mine = saved.find((a) => a.isDefault && a.city.toLowerCase() === city.toLowerCase());
         if (!mine) return;
@@ -157,27 +175,39 @@ export default function CheckoutScreen() {
   // The exact spot of the address as it is written now: marked here, or kept
   // with the saved address these words belong to.
   const at = doorKey(address, pin);
-  const saved = book?.find((a) => {
-    const line = filledFrom(a);
-    return a.city.toLowerCase() === city.toLowerCase() && at !== '' && doorKey(line.text, line.pin) === at;
-  });
-  const door = spotFor(spot, at) ?? (saved ? savedSpot(saved, at) : null);
+  const saved = book?.find((a) => isAt(a, city, at));
+  const door = at in marks ? marks[at] : saved ? savedSpot(saved, at) : null;
 
   // Kept with the address too, or it would have to be pressed on every order. An
   // address typed here by somebody with none saved becomes their first.
   function changeSpot(next: DoorSpot | null) {
-    setSpot(next);
+    const key = next?.at ?? at;
     const where = next ? { lat: next.lat, lng: next.lng } : null;
-    if (saved) {
-      setBook((rows) => rows && rows.map((a) => (a.id === saved.id ? { ...a, lat: where?.lat ?? null, lng: where?.lng ?? null } : a)));
-      const { label, line, landmark, phone: rings } = saved;
-      updateAddress(saved.id, { label, line, city: saved.city, landmark, phone: rings, spot: where })
-        .catch((e) => Alert.alert(t('Your saved address was not updated'), errorMessage(e, t('This order is not affected.'))));
-    } else if (where && book?.length === 0) {
-      createAddress({ label: t('My home'), line: joinPin(written.text, written.pin), city, phone: phoneValid ? phone.trim() : null, spot: where })
-        .then((row) => setBook([row]))
-        .catch(() => {});
-    }
+    const first = { label: t('My home'), line: joinPin(written.text, written.pin), city, phone: phoneValid ? phone.trim() : null, spot: where };
+    setSpot(next);
+    setMarks((all) => ({ ...all, [key]: next }));
+
+    let known = false;
+    queue.current = queue.current.then(async () => {
+      const list = rows.current ?? await fetchAddresses();
+      const row = list.find((a) => isAt(a, city, key));
+      known = !!row;
+      if (row) {
+        const { id, label, line, landmark, phone: rings } = row;
+        rows.current = list;
+        await updateAddress(id, { label, line, city: row.city, landmark, phone: rings, spot: where });
+      } else if (where && list.length === 0) {
+        // Not known again until it answers: a create that fails may have worked.
+        rows.current = null;
+        const made = await createAddress(first);
+        rows.current = [made];
+        setBook([made]);
+      }
+    }).catch((e) => {
+      // An address that could not be made is no loss. One that still holds a
+      // spot they changed or removed is.
+      if (known || !where) Alert.alert(t('Your saved address was not updated'), errorMessage(e, t('This order is not affected.')));
+    });
   }
   // Same shape the signup form enforces, for the same reason: a delivery phone
   // that can't be dialled is worse than no order.
