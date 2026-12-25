@@ -171,6 +171,46 @@ describe("another account's addresses", () => {
   });
 });
 
+// A wrong spot sends a bag to the wrong door, so what matters is when it goes.
+describe('the exact spot', () => {
+  const DOOR = { lat: 21.1307, lng: 79.0669 };
+  const home = (extra: Record<string, unknown> = {}) =>
+    ({ label: 'Home', line: '12 Ramdaspeth, 440010', city: 'Nagpur', ...extra });
+
+  it('is kept with the address, to about 10 cm', async () => {
+    const a = await createAddress(USER, home({ spot: { lat: 21.13070049, lng: 79.0669 } }));
+    expect(a).toMatchObject(DOOR);
+    expect((await listAddresses(USER))[0]).toMatchObject(DOOR);
+  });
+
+  it('stays through an edit that leaves the address alone, by a client that never heard of it', async () => {
+    const a = await createAddress(USER, home({ spot: DOOR }));
+    expect(await updateAddress(USER, a.id, home({ label: 'Mum', phone: '9800000901' }))).toMatchObject(DOOR);
+  });
+
+  it('goes when that client moves the address', async () => {
+    const a = await createAddress(USER, home({ spot: DOOR }));
+    expect(await updateAddress(USER, a.id, home({ line: '4 Dharampeth, 440010' }))).toMatchObject({ lat: null, lng: null });
+  });
+
+  it('goes when it is removed, and moves when a new one is saved', async () => {
+    const a = await createAddress(USER, home({ spot: DOOR }));
+    expect(await updateAddress(USER, a.id, home({ spot: null }))).toMatchObject({ lat: null, lng: null });
+    expect(await updateAddress(USER, a.id, home({ line: '4 Dharampeth, 440010', spot: { lat: 21.14, lng: 79.06 } })))
+      .toMatchObject({ lat: 21.14, lng: 79.06 });
+  });
+
+  it('is refused when it is nowhere near the city, and nothing is saved', async () => {
+    const pune = { lat: 18.5204, lng: 73.8567 };
+    const wardha = { lat: 20.7417, lng: 78.6056 };
+    for (const spot of [pune, wardha]) {
+      await expect(createAddress(USER, home({ spot }))).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('not in Nagpur') });
+    }
+    await expect(createAddress(USER, input('Office', { spot: pune }))).rejects.toMatchObject({ statusCode: 400 });
+    expect(await listAddresses(USER)).toEqual([]);
+  });
+});
+
 describe('two requests at once', () => {
   // The race review caught: under READ COMMITTED both first-address creates
   // count zero rows and both mark their own row default. A transaction alone

@@ -20,13 +20,13 @@
 // (signInWithGoogle). Signing in to an existing account asks nothing.
 //
 // Change POLICY_VERSION whenever /terms or /privacy change in substance. It is
-// the later of the two pages' "Last updated" dates (both pages,
-// 24 December 2026: CropBid sells Fresh itself).
+// the later of the two pages' "Last updated" dates (the privacy page,
+// 25 December 2026: the exact spot of a delivery address).
 // =============================================================================
 
 import { ApiError } from './ApiError';
 
-export const POLICY_VERSION = '2026-12-24';
+export const POLICY_VERSION = '2026-12-25';
 
 export const CONSENT_REQUIRED_MESSAGE =
   'Tick the box to confirm you are 18 or older and agree to the terms and privacy policy';

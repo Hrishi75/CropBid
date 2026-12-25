@@ -26,6 +26,7 @@ import { PUBLIC_SELLER_SELECT, nameOnlySellers } from './publicSeller';
 import { Prisma } from '../generated/prisma/client';
 import type { PaymentStatus } from '../generated/prisma/enums';
 import { ApiError } from '../utils/ApiError';
+import { spotOf } from '../utils/deliverySpot';
 import { buyerPayable, buyerPaysFreight, freightShares } from '../utils/freight';
 import { notifyDeliveryUpdate, notifyPaymentReleased } from './notification.helpers';
 import { redactTransactionContact, redactTransactionContacts } from './contactVisibility';
@@ -364,6 +365,15 @@ export async function getTransaction(transactionId: string, userId: string, role
   // as sent so that holds whatever the account's role says; an admin is passed
   // as ADMIN and sees both sides' contact, as on every other admin read.
   const viewed = { ...redactTransactionContact(transaction, { userId, role: isAdmin ? 'ADMIN' : 'FARMER' }), listing: withFresh(transaction.listing), freight: freightSummary(transaction) };
+  // CropBid does the delivering, so an admin gets the door as well. Read on its
+  // own rather than added to the select above, which both sides of a deal get.
+  if (isAdmin && transaction.retailOrder) {
+    const at = await prisma.retailOrder.findUnique({
+      where: { id: transaction.retailOrder.id },
+      select: { deliveryLat: true, deliveryLng: true },
+    });
+    return { ...viewed, deliverySpot: spotOf(at?.deliveryLat, at?.deliveryLng) };
+  }
   return (isAdmin ? <T,>(v: T) => v : nameOnlySellers)(viewed.contactReleased
     ? viewed
     : { ...viewed, bid: { ...viewed.bid, deliveryAddress: null, contactPhone: null } });

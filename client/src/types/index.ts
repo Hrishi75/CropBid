@@ -383,6 +383,8 @@ export interface Transaction {
   // shopper pays for (every lot from one shop, plus its delivery fee). Null
   // for trade deals and for retail orders placed before shop orders existed.
   retailOrder?: RetailOrderSummary | null;
+  /** The door of a household order, for admins only. */
+  deliverySpot?: { lat: number; lng: number } | null;
   /** Delivery terms as accepted, and the quote ops send when the buyer pays part of it. */
   freightPaidBy?: PaidBy;
   freightQuote?: number | null;

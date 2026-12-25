@@ -10,6 +10,7 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { cancelRetailOrder, createRetailOrder } from '../services/retailOrder.service';
 import { auditFromRequest } from '../services/audit.service';
+import { spotSchema } from '../utils/deliverySpot';
 
 const lineSchema = z.object({
   listingId: z.string().min(1),
@@ -27,6 +28,8 @@ const createSchema = z.object({
   // Optional: blank values fall back to the shopper's profile in the service.
   deliveryAddress: z.string().max(500).optional(),
   contactPhone: z.string().max(20).optional(),
+  // The door, if they saved it at this address. Never sent back to a shop.
+  spot: spotSchema.nullable().optional(),
   // The delivery fee the shopper was shown. A different answer is refused.
   deliveryFee: z.number().min(0).optional(),
   // The handling fee the shopper was shown. Charged only when sent (see the service).

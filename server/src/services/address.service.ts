@@ -22,6 +22,7 @@
 
 import { prisma } from '../lib/prisma';
 import { ApiError } from '../utils/ApiError';
+import { spotIn, type Spot } from '../utils/deliverySpot';
 import type { Prisma } from '../generated/prisma/client';
 
 /** Longest an address line may be. Generous: Indian addresses run long. */
@@ -35,6 +36,8 @@ export interface AddressInput {
   phone?: string | null;
   landmark?: string | null;
   isDefault?: boolean;
+  /** The door itself (utils/deliverySpot). Null removes it. Left out, see `spotColumns`. */
+  spot?: Spot | null;
 }
 
 /** Default first, then newest. The order the picker shows them in. */
@@ -61,6 +64,17 @@ function clean(input: AddressInput) {
     phone: input.phone?.trim() || null,
     landmark: input.landmark?.trim()?.slice(0, MAX_LINE) || null,
   };
+}
+
+/**
+ * What a write does to the saved spot. Left out by app builds that do not know
+ * about it, so an edit through one keeps the spot only while the address is
+ * still the same: a new house with the old house's spot is a bag at the wrong
+ * door.
+ */
+function spotColumns(input: AddressInput, next: { line: string; city: string }, was?: { line: string; city: string }) {
+  if (input.spot === undefined && was && was.line === next.line && was.city === next.city) return {};
+  return input.spot ? spotIn(next.city, input.spot) : { lat: null, lng: null };
 }
 
 /**
@@ -114,7 +128,7 @@ export async function createAddress(userId: string, input: AddressInput) {
     const shouldDefault = existing === 0 || input.isDefault === true;
 
     const address = await tx.address.create({
-      data: { ...data, userId, isDefault: false },
+      data: { ...data, ...spotColumns(input, data), userId, isDefault: false },
     });
 
     if (shouldDefault) await makeDefault(tx, userId, address.id);
@@ -134,7 +148,7 @@ export async function updateAddress(userId: string, addressId: string, input: Ad
     const owned = await tx.address.findFirst({ where: { id: addressId, userId } });
     if (!owned) throw new ApiError(404, 'Address not found');
 
-    await tx.address.update({ where: { id: addressId }, data });
+    await tx.address.update({ where: { id: addressId }, data: { ...data, ...spotColumns(input, data, owned) } });
 
     if (input.isDefault === true) await makeDefault(tx, userId, addressId);
 

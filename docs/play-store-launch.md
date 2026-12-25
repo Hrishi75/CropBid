@@ -209,7 +209,7 @@ To redraw the graphics and app icons, run `npm ci` in `server/`, then run
 for Google's reviewer: a shopper, an approved seller and an approved business
 buyer. Put their logins only in Play Console. Explain that household delivery is in
 Nagpur and Wardha only, so on the home screen they should pick Nagpur from the
-list instead of pressing "Use my location".
+list, or type 440010, instead of pressing "Use my location".
 
 | Form | Answer |
 |---|---|
@@ -226,11 +226,37 @@ to read the photo library. It asks for the camera only to take a profile photo.
 It does not ask for the microphone. On Android 9 and older, taking a photo also
 needs the old storage permission, so do not block `WRITE_EXTERNAL_STORAGE`.
 
-**Location:** approximate only, while the app is open, and only after the person
-presses "Use my location" on the city screen. It is for one thing: finding the
-PIN code they are near, to say whether CropBid delivers there. The precise permission is blocked in
-`app.json` (`ACCESS_FINE_LOCATION`), and there is no background location, so
-Google's background location form does not apply. Nothing breaks if they say no.
+**Location:** asked for only after the person presses a button, only while the
+app is open, and nothing breaks if they say no. Two buttons, two questions:
+
+- **"Use my location"** on the city screen asks for **approximate** location, to
+  find the PIN code they are near and say whether CropBid delivers there.
+- **"I'm at this address now, save the exact spot"** at checkout and in saved
+  addresses asks for **precise** location (since build 8). It is read once and
+  kept with that address, so the delivery person can find the door.
+
+There is no background location, so Google's background location form does not
+apply. **The precise location form does:** see below.
+
+### Precise location declaration
+
+Google now wants every app that asks for precise location
+(`ACCESS_FINE_LOCATION`) to fill in a form in Play Console saying why. Its help
+page says the form arrives in December 2026 and is compulsory from **27 January
+2027**, with a 60-day extension on request. Look for it under App content after
+uploading build 8.
+
+| Question | Answer |
+|---|---|
+| Use case | **One time location sharing**. Google's own example is an address picker that fills in where somebody is. |
+| What it is for | "A shopper standing at their delivery address can press a button to save its exact spot, so the delivery person can find the door. It is read once, only when pressed, and is optional. The app does not track location." |
+| Why approximate is not enough | "Approximate location can be a kilometre or two out, which is the wrong street." |
+| Video, if asked | Record the phone: open checkout, press the button, allow, "Exact spot saved". |
+
+**When the app moves to Android 17 (API 37)** Google wants one-time uses like
+this to go through Android's own location button. That button is still an early
+test version and this build targets API 36, so it is not used. Moving up means
+changing `mobile/src/components/DoorSpotField.tsx` in the same release.
 
 **Notifications:** Android 13 and newer ask the person first, after our own card.
 Offers are a separate switch that starts off.
@@ -268,12 +294,15 @@ If the form asks how accounts are made: username and password, and OAuth
 | Messages sent with bids, offers and contracts | Making deals | No |
 | Other content people write: listings and requests | The marketplace | Only when used |
 | Approximate location | App functionality: to say whether we deliver there | No |
+| Precise location | App functionality: the exact spot of a delivery address, saved by pressing a button there | No |
 
-**Tick Approximate location, never Precise.** CropBid's servers never get it, but
+**Tick both Approximate and Precise location** from build 8 on. (Until then it was
+approximate only.) Purpose: App functionality only, for both. Neither is
+required: the city can be picked by hand, and the typed address is enough to
+order. Do not claim either is "processed ephemerally". CropBid keeps the exact
+spot with the address and its orders. It never gets the approximate one, but
 Google counts data as collected when it leaves the phone, and Android's own PIN
-code lookup sends it to Google. Do not claim it is "processed ephemerally": that
-is Google's service, and we cannot promise what it keeps. Purpose: App
-functionality only. Not required, because the city can be picked by hand.
+code lookup sends it to Google, whose keeping of it we cannot promise.
 
 The app does not use contacts or the microphone, and has no analytics or crash
 reporting tool. Card and UPI details go to Razorpay, not to
@@ -304,6 +333,8 @@ do not say whether business loans count.
 
 ## Google's pages
 
+- [Precise location](https://support.google.com/googleplay/android-developer/answer/17033915): the declaration, its use cases and its dates
+- [Location button](https://developer.android.com/guide/topics/permissions/private-alternatives/location-button): what replaces the precise question at API 37
 - [Target Android version](https://developer.android.com/google/play/requirements/target-sdk): new apps must target Android 16 (API 36), and this build does
 - [Choosing an account type](https://support.google.com/googleplay/android-developer/answer/13634885)
 - [The 12-tester rule](https://support.google.com/googleplay/android-developer/answer/14151465)

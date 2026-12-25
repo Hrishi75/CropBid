@@ -5,6 +5,7 @@ import type {
   ExportOptions, ProposeContractInput, SupplyContract,
   Address,
   AddressInput,
+  Spot,
   AgentConfig,
   AppNotification,
   Auction,
@@ -494,6 +495,8 @@ export async function placeRetailOrder(input: {
   }[];
   deliveryAddress?: string;
   contactPhone?: string;
+  /** The door, if it was saved at this address (lib/doorSpot). */
+  spot?: Spot;
   deliveryFee?: number;
   /** The handling fee the shopper was shown. The server charges it only when sent. */
   handlingFee?: number;

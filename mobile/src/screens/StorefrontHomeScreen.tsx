@@ -24,6 +24,7 @@ import {
   Easing,
   Image,
   Pressable,
+  KeyboardAvoidingView,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -579,6 +580,9 @@ export default function StorefrontHomeScreen() {
           up beneath it never runs under the clock and the notch. */}
       <View style={{ height: insets.top, backgroundColor: colors.forest, zIndex: 2 }} />
 
+      {/* Only the city screen has a box to type in down the page, and Android
+          does not move a page above the keyboard by itself. */}
+      <KeyboardAvoidingView behavior="padding" enabled={needsCity} style={styles.flex}>
       {/* ONE SCROLL, WITH A STICKY SEARCH. The ticker and the logo row scroll
           away with the page, and the search bar and category chips pin to the
           top (stickyHeaderIndices). They used to be fixed, all four of them,
@@ -1027,6 +1031,7 @@ export default function StorefrontHomeScreen() {
         <Mono style={styles.footerNote}>{t('CROPBID · INDIA')}</Mono>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* The running basket, riding the bottom of the shelf. This screen is a
           tab, so bottom:0 lands it directly on top of the tab bar with nothing

@@ -24,6 +24,7 @@ import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { formatWeight } from '../../utils/units';
 import api from '../../lib/axios';
 import { cropImageFor } from '../../utils/cropImages';
+import { routeUrl, type Spot } from '../../utils/doorSpot';
 
 type Category = 'veg' | 'fruits' | 'dairy';
 const CATEGORY: Record<Category, string> = { veg: 'Vegetables', fruits: 'Fruits', dairy: 'Dairy' };
@@ -51,6 +52,8 @@ interface RunOrder {
   name: string;
   phone: string | null;
   address: string | null;
+  /** The door itself, when the shopper saved it (utils/doorSpot). */
+  spot: Spot | null;
   total: number;
   stage: 'TO_PACK' | 'ON_THE_WAY' | 'DELIVERED';
   items: { name: string; kg: number; liquid: boolean }[];
@@ -316,6 +319,11 @@ function Orders({ orders, busy, onMove, showDay }: {
               {o.phone && <a className="cb-mono cb-small" href={`tel:${o.phone}`} style={{ fontWeight: 400, marginLeft: 6 }}>{o.phone}</a>}
             </div>
             <div className="cb-small" style={{ color: 'var(--cb-ink-2)', marginTop: 2 }}>{o.address ?? 'No address on this order'}</div>
+            <div className="cb-small" style={{ marginTop: 6 }}>
+              {o.spot
+                ? <a className="cb-btn cb-btn-ghost cb-btn-sm" href={routeUrl(o.spot)} target="_blank" rel="noreferrer">Open in Google Maps</a>
+                : <span style={{ color: 'var(--cb-ember, #b4552d)' }}>No exact spot saved: go by the address, or call</span>}
+            </div>
             <div className="cb-small" style={{ marginTop: 8 }}>
               {o.items.map((i) => `${i.name} ${formatWeight(i.kg, i.liquid)}`).join(', ')}
             </div>

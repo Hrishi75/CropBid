@@ -77,7 +77,7 @@ export function DeleteAccountPage() {
           </p>
           <p className="cb-body" style={{ marginBottom: 12 }}>
             If it has either, we keep the deal and payment records, because tax law and the other
-            side of a deal need them. We remove your name, phone number, email, addresses, photo,
+            side of a deal need them. We remove your name, phone number, email, addresses and any exact spot saved with them, photo,
             licence numbers, bank details and your phone's notification address from the account,
             and it can no longer be signed in to.
           </p>

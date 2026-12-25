@@ -25,6 +25,7 @@ vi.mock('../lib/prisma', () => {
     agentConfig: { updateMany: vi.fn() },
     notification: { deleteMany: vi.fn() },
     address: { deleteMany: vi.fn() },
+    retailOrder: { updateMany: vi.fn() },
     negotiation: { updateMany: vi.fn(), deleteMany: vi.fn() },
     buyerRequirement: { updateMany: vi.fn() },
     requirementOffer: { deleteMany: vi.fn(), updateMany: vi.fn() },
@@ -153,6 +154,14 @@ describe('anonymising a seller who has settled deals', () => {
     expect(tx.bid.updateMany).toHaveBeenCalledWith({
       where: { buyerId: 'seller-1' },
       data: { deliveryAddress: null, contactPhone: null },
+    });
+  });
+
+  it('clears the exact spot of their door from every household order', async () => {
+    await deleteAccount('seller-1', PASSWORD);
+    expect(tx.retailOrder.updateMany).toHaveBeenCalledWith({
+      where: { buyerId: 'seller-1' },
+      data: { deliveryLat: null, deliveryLng: null },
     });
   });
 

@@ -995,6 +995,12 @@ model RetailOrder {
   totalAmount Float // itemsTotal + deliveryFee + handlingFee: the one amount the shopper pays
   currency    Currency @default(INR)
 
+  // The door, copied from the address it was saved with, so editing the address
+  // later does not move an order already placed. For admins only: a shop never
+  // gets it, so any read a shop can reach leaves these two out.
+  deliveryLat Float?
+  deliveryLng Float?
+
   // Set once, by whichever RetailPayment captured first. Its lots move into
   // ESCROW in the same database transaction.
   paidAt DateTime?
@@ -1190,6 +1196,11 @@ model Address {
 
   /// Optional landmark, kept apart from `line` because riders read it first.
   landmark String?
+
+  // The door itself, saved by pressing a button while standing at it
+  // (utils/deliverySpot). Both or neither. Cleared when the line changes.
+  lat Float?
+  lng Float?
 
   /// The one checkout starts on. Exactly one per user is true at a time, held
   /// by the service rather than the database: Postgres has no partial-unique

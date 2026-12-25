@@ -15,7 +15,9 @@
 //
 //   lat, lng, radiusKm  the circle a phone has to be in to be told "we deliver
 //                       here". Sent to the clients, which do the sum on the
-//                       device: a shopper's position never reaches this server.
+//                       device: this question never sends a position here.
+//                       (The exact spot of a door is another matter, saved on
+//                       purpose at an address: utils/deliverySpot.)
 //                       A suggestion, not a rule, because a son in Pune can
 //                       order for his parents in Nagpur.
 //   PIN codes           the doors the round goes to. This is the rule, checked
@@ -60,6 +62,13 @@ export const RETAIL_CITIES_TEXT = RETAIL_CITIES.join(' and ');
 export function retailPlace(city: string | null | undefined): RetailPlace | null {
   const c = (city ?? '').trim().toLowerCase();
   return RETAIL_PLACES.find((p) => p.city.toLowerCase() === c) ?? null;
+}
+
+/** Kilometres between two points, near enough at city scale. */
+export function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = Math.PI / 180;
+  const x = (lng2 - lng1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
+  return Math.hypot((lat2 - lat1) * rad, x) * 6371;
 }
 
 /** Case- and whitespace-insensitive, matching how listing locations are compared. */

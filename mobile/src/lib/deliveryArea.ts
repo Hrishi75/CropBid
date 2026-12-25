@@ -9,7 +9,7 @@
 // the phone finds no PIN code, the circle the server sends with each city
 // decides instead.
 //
-// CropBid is never sent the position or the PIN code found. The lookup is
+// CropBid is never sent this position or the PIN code found. The lookup is
 // Android's own (Geocoder), which asks GOOGLE: /privacy and the Play data safety
 // answers say so (docs/play-store-launch.md).
 //
@@ -21,9 +21,11 @@
 // and the server checks it on every order. Checked here as well so that the
 // shopper is told while typing rather than after pressing Place order.
 //
-// APPROXIMATE LOCATION ONLY. Telling Nagpur from Wardha needs a kilometre or
-// two, so the app never asks Android for the precise position (app.json blocks
-// that permission).
+// APPROXIMATE LOCATION ONLY, HERE. Telling Nagpur from Wardha needs a kilometre
+// or two, and people are warier of the exact one, so this asks Android for the
+// approximate position alone. The exact spot of a door is a separate button at
+// the address (lib/doorSpot). Somebody who has allowed that already gets a
+// closer PIN code here for nothing.
 //
 // The website has the same file, client/src/utils/deliveryArea.ts: change both.
 // A browser cannot look up a PIN code, so there the circle always decides.
@@ -31,7 +33,7 @@
 
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import { retailCities } from '../api/endpoints';
 import type { RetailCity } from '../api/types';
 
@@ -49,7 +51,7 @@ const GIVE_UP_MS = 20_000;
 const PIN_GIVE_UP_MS = 6_000;
 
 /** Kilometres between two points, near enough at city scale. */
-function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
+export function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const rad = Math.PI / 180;
   const x = (lng2 - lng1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
   return Math.hypot((lat2 - lat1) * rad, x) * 6371;
@@ -84,6 +86,16 @@ function answerFor(pin: string, lat: number, lng: number, places: RetailCity[]):
   return place ? { kind: 'inside', city: place.city, pin } : { kind: 'outside', pin };
 }
 
+/** Asks for approximate location alone. expo-location would ask Android for exact as well. */
+async function askRoughly(): Promise<{ granted: boolean; canAskAgain: boolean; denied: boolean }> {
+  if (Platform.OS === 'android') {
+    const got = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION);
+    return { granted: got === 'granted', canAskAgain: got !== 'never_ask_again', denied: got !== 'granted' };
+  }
+  const got = await Location.requestForegroundPermissionsAsync();
+  return { granted: got.granted, canAskAgain: got.canAskAgain, denied: got.status === 'denied' };
+}
+
 /**
  * Asks for location if it has not been allowed yet. Never throws. `latest` is
  * the list as it is now: an app stays open for days, and an admin may have added
@@ -94,13 +106,16 @@ export async function whereAmI(places: RetailCity[], latest: Promise<RetailCity[
   // "we are not there" would be a guess.
   if (places.every((p) => p.lat == null)) return { kind: 'unknown' };
   try {
-    let allowed = await Location.getForegroundPermissionsAsync();
-    if (!allowed.granted) allowed = await Location.requestForegroundPermissionsAsync();
-    if (!allowed.granted) {
-      return allowed.status === 'denied'
-        ? { kind: 'refused', settings: Platform.OS !== 'web' && !allowed.canAskAgain }
-        : { kind: 'unknown' };
+    const has = await Location.getForegroundPermissionsAsync();
+    if (!has.granted) {
+      const asked = await askRoughly();
+      if (!asked.granted) {
+        return asked.denied
+          ? { kind: 'refused', settings: Platform.OS !== 'web' && !asked.canAskAgain }
+          : { kind: 'unknown' };
+      }
     }
+    const exact = has.android?.accuracy === 'fine';
 
     // The phone's own location switch, which is separate from the permission.
     // Android can offer to turn it on; not timed, because a person is reading.
@@ -109,9 +124,9 @@ export async function whereAmI(places: RetailCity[], latest: Promise<RetailCity[
       await Location.enableNetworkProviderAsync();
     }
 
-    const at = (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000, requiredAccuracy: 5_000 }))
+    const at = (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000, requiredAccuracy: exact ? 200 : 5_000 }))
       ?? (await inTime(Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Low,
+        accuracy: exact ? Location.Accuracy.Balanced : Location.Accuracy.Low,
         mayShowUserSettingsDialog: false,
       }), GIVE_UP_MS));
     const { latitude, longitude } = at.coords;
@@ -155,6 +170,10 @@ export type PinCheck =
   | { kind: 'elsewhere'; city: string };
 
 const covers = (place: RetailCity, pin: string) => (place.pins ?? []).includes(pin);
+
+/** The city whose round reaches a PIN code, or null. */
+export const cityForPin = (pin: string, places: RetailCity[]): string | null =>
+  places.find((p) => covers(p, pin))?.city ?? null;
 
 /** 'ok' when the list has not loaded: the server has the last word either way. */
 export function checkPin(pin: string, city: string, places: RetailCity[]): PinCheck {

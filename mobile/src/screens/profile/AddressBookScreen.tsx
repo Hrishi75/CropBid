@@ -18,6 +18,9 @@
 // so an address in a city they cannot be delivered to is an address that can
 // never be used. It is shown, not asked for.
 //
+// THE EXACT SPOT IS SAVED ONCE, HERE OR AT CHECKOUT, by somebody standing at the
+// address (lib/doorSpot), so that nobody has to be awake to be found.
+//
 // EXACTLY ONE DEFAULT, and the server owns that: setting a new one demotes the
 // old inside a transaction, and deleting the default promotes another. This
 // screen never has to reason about it, it just re-reads the list.
@@ -40,6 +43,7 @@ import { Alert } from '../../lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Mono } from '../../components/buyerKit';
+import { DoorSpotField } from '../../components/DoorSpotField';
 import { PressScale } from '../../components/motion';
 import { IconCheck, IconPlus } from '../../components/icons';
 import {
@@ -52,6 +56,7 @@ import {
 import { errorMessage } from '../../api/client';
 import type { Address } from '../../api/types';
 import { joinPin, pinDigits, splitPin, usePinCheck } from '../../lib/deliveryArea';
+import { doorKey, savedSpot, spotFor, type DoorSpot } from '../../lib/doorSpot';
 import { useAuth } from '../../context/AuthContext';
 import { colors, design, font, radius, spacing } from '../../theme';
 
@@ -167,6 +172,7 @@ export default function AddressBookScreen() {
                 <Mono style={styles.cityLine}>
                   {a.city.toUpperCase()}{a.phone ? ` · ${a.phone}` : ''}
                 </Mono>
+                {a.lat != null ? <Text style={styles.spot}>{t('Exact spot saved')}</Text> : null}
 
                 <View style={styles.actions}>
                   {!a.isDefault ? (
@@ -232,6 +238,8 @@ function AddressEditor({
   const { recheck: recheckPin } = usePinCheck(pin, city);
   const [landmark, setLandmark] = useState('');
   const [phone, setPhone] = useState('');
+  const [spot, setSpot] = useState<DoorSpot | null>(null);
+  const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -246,11 +254,13 @@ function AddressEditor({
     setPin(at.pin);
     setLandmark(address?.landmark ?? '');
     setPhone(address?.phone ?? '');
+    setSpot(address ? savedSpot(address, doorKey(at.text, at.pin)) : null);
+    setLocating(false);
     setError(null);
   }, [open, address]);
 
   async function save() {
-    if (saving) return;
+    if (saving || locating) return;
     if (!label.trim()) { setError(t('Give this address a name, like Home or Office')); return; }
     // Typed on the end of the address instead of in its own box is fine too.
     const at = pin === '' ? splitPin(line) : { text: line, pin };
@@ -269,12 +279,14 @@ function AddressEditor({
         setError(t("We don't deliver to {{pin}} yet. Your delivery city is {{city}}.", { pin: at.pin, city }));
         return;
       }
+      const door = spotFor(spot, doorKey(at.text, at.pin));
       const input = {
         label: label.trim(),
         line: joinPin(at.text, at.pin),
         city,
         landmark: landmark.trim() || null,
         phone: phone.trim() || null,
+        spot: door ? { lat: door.lat, lng: door.lng } : null,
       };
       if (address) await updateAddress(address.id, input);
       else await createAddress(input);
@@ -331,6 +343,8 @@ function AddressEditor({
                 style={styles.input}
               />
 
+              <DoorSpotField city={city} at={doorKey(line, pin)} spot={spot} onChange={setSpot} onLooking={setLocating} />
+
               <Text style={styles.field}>{t('Landmark (optional)')}</Text>
               <TextInput
                 value={landmark}
@@ -363,7 +377,7 @@ function AddressEditor({
                 <Pressable onPress={onClose} style={styles.cancel} hitSlop={8}>
                   <Text style={styles.cancelText}>{t('Cancel')}</Text>
                 </Pressable>
-                <PressScale onPress={save} scaleTo={0.97} style={{ flex: 1 }} cardStyle={styles.saveBtn}>
+                <PressScale onPress={save} scaleTo={0.97} style={{ flex: 1 }} cardStyle={[styles.saveBtn, locating && styles.addBtnOff]}>
                   {saving
                     ? <ActivityIndicator color={colors.surface} size="small" />
                     : <Text style={styles.saveText}>{t('Save address')}</Text>}
@@ -407,6 +421,7 @@ const styles = StyleSheet.create({
   landmark: { fontFamily: font.sans, fontSize: 13, color: design.ink3, marginTop: 2 },
   cityLine: { fontSize: 10, letterSpacing: 0.6, color: design.ink3, marginTop: 6 },
 
+  spot: { fontFamily: font.sansMed, fontSize: 12.5, color: colors.forest, marginTop: 4 },
   actions: {
     flexDirection: 'row', gap: spacing.lg, marginTop: spacing.md,
     paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: design.lineLight,

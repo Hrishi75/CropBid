@@ -40,6 +40,7 @@ import { createTransaction } from './transaction.service';
 import { alertNewOrder } from './orderAlert.service';
 import { orderContactDefaults } from './bid.service';
 import { RETAIL_CITIES_TEXT, addressProblem, isRetailCity, retailPlace } from '../utils/retailCities';
+import { spotIn, type Spot } from '../utils/deliverySpot';
 import { servedPlaces } from './deliveryArea.service';
 import { STOCK_EPSILON } from './lotStock';
 import { rollFreshDay } from './fresh.service';
@@ -98,6 +99,8 @@ export interface RetailOrderInput {
   lines: RetailLineInput[];
   deliveryAddress?: string;
   contactPhone?: string;
+  /** The exact spot of that address, if the shopper saved it there. */
+  spot?: Spot | null;
   /**
    * The delivery fee the shopper was shown. Optional, so the one-lot
    * direct-purchase path and older clients still work; when sent, an order
@@ -138,8 +141,14 @@ const RETAIL_ORDER_INCLUDE = {
   },
 } as const;
 
+// Without the door's position: a shop cancelling an order gets this answer too,
+// and where somebody lives is not the shop's to have (utils/deliverySpot).
 function loadRetailOrder(id: string) {
-  return prisma.retailOrder.findUniqueOrThrow({ where: { id }, include: RETAIL_ORDER_INCLUDE });
+  return prisma.retailOrder.findUniqueOrThrow({
+    where: { id },
+    include: RETAIL_ORDER_INCLUDE,
+    omit: { deliveryLat: true, deliveryLng: true },
+  });
 }
 
 // P2002 is Prisma's unique-constraint violation. Narrowed to our column so an
@@ -307,6 +316,7 @@ export async function createRetailOrder(buyerId: string, input: RetailOrderInput
   // every client, against the list an admin keeps.
   const problem = addressProblem(contact.deliveryAddress, place.city, await servedPlaces());
   if (problem) throw new ApiError(400, problem);
+  const spot = input.spot ? spotIn(place.city, input.spot) : null;
 
   const purchase = () => prisma.$transaction(async (tx) => {
     const order = await tx.retailOrder.create({
@@ -318,6 +328,8 @@ export async function createRetailOrder(buyerId: string, input: RetailOrderInput
         handlingFee,
         totalAmount: toPaise(itemsTotal + deliveryFee + handlingFee),
         currency,
+        deliveryLat: spot?.lat,
+        deliveryLng: spot?.lng,
       },
     });
 
