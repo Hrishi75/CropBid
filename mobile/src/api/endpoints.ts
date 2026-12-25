@@ -869,21 +869,23 @@ export async function getAuctionState(listingId: string): Promise<Auction> {
 // All scoped to the caller by the session, so none of these takes a userId.
 
 // Checkout sends these one after another, so one that never answers would hold
-// up the rest.
-const ADDRESS_WAIT = { timeout: 20_000 };
+// up the rest. `owner` is the account it is for: a save still waiting when
+// somebody else signs in on this phone must not run as them, and the server
+// refuses it (ANOTHER_ACCOUNT).
+const forOwner = (owner?: string) => ({ timeout: 20_000, headers: owner ? { 'X-For-User': owner } : {} });
 
-export async function fetchAddresses(): Promise<Address[]> {
-  const { data } = await api.get<{ addresses: Address[] }>('/addresses', ADDRESS_WAIT);
+export async function fetchAddresses(owner?: string): Promise<Address[]> {
+  const { data } = await api.get<{ addresses: Address[] }>('/addresses', forOwner(owner));
   return data.addresses ?? [];
 }
 
-export async function createAddress(input: AddressInput): Promise<Address> {
-  const { data } = await api.post<Address>('/addresses', input, ADDRESS_WAIT);
+export async function createAddress(input: AddressInput, owner?: string): Promise<Address> {
+  const { data } = await api.post<Address>('/addresses', input, forOwner(owner));
   return data;
 }
 
-export async function updateAddress(id: string, input: AddressInput): Promise<Address> {
-  const { data } = await api.put<Address>(`/addresses/${id}`, input, ADDRESS_WAIT);
+export async function updateAddress(id: string, input: AddressInput, owner?: string): Promise<Address> {
+  const { data } = await api.put<Address>(`/addresses/${id}`, input, forOwner(owner));
   return data;
 }
 

@@ -6,12 +6,12 @@
 // =============================================================================
 
 import { Router } from 'express';
-import { authenticate } from '../middleware/auth';
+import { authenticate, onlyForNamedAccount } from '../middleware/auth';
 import * as addressController from '../controllers/address.controller';
 
 const router = Router();
 
-router.use(authenticate);
+router.use(authenticate, onlyForNamedAccount);
 
 router.get('/', addressController.list);
 router.post('/', addressController.create);

@@ -92,8 +92,10 @@ function isAt(a: SavedAddress, city: string, key: string): boolean {
 }
 
 // These go one after another, so one that never answers would hold up the rest.
-const ADDRESS_WAIT = { timeout: 20_000 };
-const addressBook = () => api.get<{ addresses: SavedAddress[] }>('/addresses', ADDRESS_WAIT).then((r) => r.data.addresses ?? []);
+// `owner` is the account it is for: a save still waiting when somebody else
+// signs in here must not run as them, and the server refuses it.
+const forOwner = (owner?: string) => ({ timeout: 20_000, headers: owner ? { 'X-For-User': owner } : {} });
+const addressBook = (owner?: string) => api.get<{ addresses: SavedAddress[] }>('/addresses', forOwner(owner)).then((r) => r.data.addresses ?? []);
 
 export function Checkout() {
   const { i18n } = useTranslation();
@@ -101,6 +103,9 @@ export function Checkout() {
   const navigate = useNavigate();
   const { items, removeMany } = useCart();
   const city = user?.location?.trim() || '';
+  // Whose address book this is. Its saves can outlast this page and the sign-in
+  // it was opened with, so each one says who it is for.
+  const owner = user?.id;
   const bill = useCartLines(items, city);
 
   const [placing, setPlacing] = useState(false);
@@ -137,7 +142,7 @@ export function Checkout() {
   useEffect(() => {
     let on = true;
     queue.current = queue.current
-      .then(addressBook)
+      .then(() => addressBook(owner))
       .then((list) => {
         if (!on) return;
         rows.current = list;
@@ -152,7 +157,7 @@ export function Checkout() {
       })
       .catch(() => {});
     return () => { on = false; };
-  }, [city]);
+  }, [city, owner]);
 
   const addressValid = address.trim().length >= 6 && address.trim().toLowerCase() !== city.toLowerCase();
 
@@ -182,24 +187,26 @@ export function Checkout() {
 
     let known = false;
     queue.current = queue.current.then(async () => {
-      const list = rows.current ?? await addressBook();
+      const list = rows.current ?? await addressBook(owner);
       const row = list.find((a) => isAt(a, city, key));
       known = !!row;
       if (row) {
         const { id, label, line, landmark, phone: rings } = row;
         rows.current = list;
-        await api.put(`/addresses/${id}`, { label, line, city: row.city, landmark, phone: rings, spot: where }, ADDRESS_WAIT);
+        await api.put(`/addresses/${id}`, { label, line, city: row.city, landmark, phone: rings, spot: where }, forOwner(owner));
       } else if (where && list.length === 0) {
         // Not known again until it answers: a create that fails may have worked.
         rows.current = null;
-        const made = await api.post<SavedAddress>('/addresses', first, ADDRESS_WAIT).then((r) => r.data);
+        const made = await api.post<SavedAddress>('/addresses', first, forOwner(owner)).then((r) => r.data);
         rows.current = [made];
         setBook([made]);
       }
     }).catch((err) => {
+      // Signed out, or somebody else is here now: not for them to read about.
+      const gone = [401, 403].includes(err.response?.status);
       // An address that could not be made is no loss. One that still holds a
       // spot they changed or removed is.
-      if (known || !where) toast.error(err.response?.data?.message || 'Your saved address was not updated. This order is not affected.');
+      if (!gone && (known || !where)) toast.error(err.response?.data?.message || 'Your saved address was not updated. This order is not affected.');
     });
   }
   // Same shape the signup form enforces, for the same reason: a delivery phone

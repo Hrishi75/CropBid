@@ -46,6 +46,7 @@
 // =============================================================================
 
 import React, { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
@@ -103,6 +104,9 @@ export default function CheckoutScreen() {
   const { user } = useAuth();
   const { items, removeMany } = useCart();
   const city = user?.location?.trim() || '';
+  // Whose address book this is. Its saves can outlast this screen and the sign-in
+  // it was opened with, so each one says who it is for.
+  const owner = user?.id;
   const bill = useCartLines(items, city);
 
   const [placing, setPlacing] = useState(false);
@@ -138,7 +142,7 @@ export default function CheckoutScreen() {
   useEffect(() => {
     let on = true;
     queue.current = queue.current
-      .then(fetchAddresses)
+      .then(() => fetchAddresses(owner))
       .then((saved) => {
         if (!on) return;
         rows.current = saved;
@@ -153,7 +157,7 @@ export default function CheckoutScreen() {
       })
       .catch(() => {});
     return () => { on = false; };
-  }, [city]);
+  }, [city, owner]);
 
   // An empty basket has nothing to check out, and the cart screen is where the
   // shopper can see that and act on it.
@@ -189,24 +193,26 @@ export default function CheckoutScreen() {
 
     let known = false;
     queue.current = queue.current.then(async () => {
-      const list = rows.current ?? await fetchAddresses();
+      const list = rows.current ?? await fetchAddresses(owner);
       const row = list.find((a) => isAt(a, city, key));
       known = !!row;
       if (row) {
         const { id, label, line, landmark, phone: rings } = row;
         rows.current = list;
-        await updateAddress(id, { label, line, city: row.city, landmark, phone: rings, spot: where });
+        await updateAddress(id, { label, line, city: row.city, landmark, phone: rings, spot: where }, owner);
       } else if (where && list.length === 0) {
         // Not known again until it answers: a create that fails may have worked.
         rows.current = null;
-        const made = await createAddress(first);
+        const made = await createAddress(first, owner);
         rows.current = [made];
         setBook([made]);
       }
     }).catch((e) => {
+      // Signed out, or somebody else is here now: not for them to read about.
+      const gone = axios.isAxiosError(e) && [401, 403].includes(e.response?.status ?? 0);
       // An address that could not be made is no loss. One that still holds a
       // spot they changed or removed is.
-      if (known || !where) Alert.alert(t('Your saved address was not updated'), errorMessage(e, t('This order is not affected.')));
+      if (!gone && (known || !where)) Alert.alert(t('Your saved address was not updated'), errorMessage(e, t('This order is not affected.')));
     });
   }
   // Same shape the signup form enforces, for the same reason: a delivery phone
