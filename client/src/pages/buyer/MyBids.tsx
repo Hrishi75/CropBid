@@ -125,7 +125,7 @@ export function MyBids() {
       ) : bids.length === 0 ? (
         <EmptyState
           title="No bids yet"
-          description="Brief your agent or browse the marketplace to place your first bid."
+          description="Browse the marketplace to place your first bid."
           actionLabel="Browse marketplace"
           onAction={() => navigate('/buyer/browse')}
         />

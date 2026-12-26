@@ -260,9 +260,9 @@ export function CreateListing() {
         {' / '}{isEditMode ? 'Edit' : 'New'}
       </div>
       <h1 className="cb-page-title" style={{ marginTop: 12 }}>
-        Brief your <span className="cb-italic">agent.</span>
+        {isEditMode ? <>Edit your <span className="cb-italic">listing.</span></> : <>List your <span className="cb-italic">produce.</span></>}
       </h1>
-      <p className="cb-page-lede">Set crop, grade, price floor, walk-away. Your agent takes it from there.</p>
+      <p className="cb-page-lede">Set the crop, the grade, the quantity and your price, and it goes on sale.</p>
 
       <div className="cb-split" style={{ gap: 24, marginTop: 28 }}>
         <form onSubmit={handleSubmit} className="cb-card" style={{ padding: 0 }}>
@@ -605,15 +605,6 @@ export function CreateListing() {
                   Harvest {new Date(harvestDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
                 </div>
               )}
-            </div>
-
-            <div style={{ marginTop: 16, padding: 12, background: 'var(--cb-paper-2)', borderRadius: 8 }}>
-              <div className="cb-eyebrow" style={{ marginBottom: 4 }}>Agent strategy</div>
-              <div className="cb-small" style={{ fontSize: 12.5 }}>
-                {priceMinNum > 0 && priceMaxNum > 0
-                  ? `Open at ${formatCurrency(priceMinNum + (priceMaxNum - priceMinNum) * 0.1, currency)}, accept at ${formatCurrency(priceMaxNum - (priceMaxNum - priceMinNum) * 0.05, currency)}. Walk-away ${formatCurrency(priceMinNum, currency)}.`
-                  : 'Set floor & ideal to preview agent strategy.'}
-              </div>
             </div>
           </div>
         </aside>

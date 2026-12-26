@@ -302,8 +302,8 @@ export default function OnboardingScreen({
         </Text>
         <Text style={styles.sub}>
           {isFarmer
-            ? 'Our team reviews every seller by hand, usually within 24 to 48 hours. These details are what they read — and what your agent later uses to match buyers and price your listings.'
-            : 'Our team reviews every buyer by hand, usually within 24 to 48 hours. These details are what they read — and what your agent later uses to find growers and anchor your bids.'}
+            ? 'Our team reviews every seller by hand, usually within 24 to 48 hours. These details are what they read.'
+            : 'Our team reviews every buyer by hand, usually within 24 to 48 hours. These details are what they read.'}
         </Text>
 
         <View style={styles.card}>

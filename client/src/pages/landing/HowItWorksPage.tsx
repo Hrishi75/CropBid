@@ -33,6 +33,10 @@
 //     a Quality section explaining that we do not test lots.
 //   - "No passwords, ever", when password sign-in is a real second lane.
 //
+// The card about AI agents that haggle came off on 2026-12-26, when the AI
+// helper was locked as a paid plan still to come (utils/aiPlan). It goes back
+// when somebody can use it, and "No subscriptions" stopped being the promise.
+//
 // Every one of those was a sentence somebody wrote when it was true. The way
 // they go stale is that the product moves and the page does not, so when you
 // change something, grep this file for it.
@@ -76,13 +80,12 @@ const STEPS: Array<[emoji: string, title: string, desc: string]> = [
 // Everything else that ships today. Rates, the forecast, the household shelf
 // and the partner gate have their own sections, so they are not repeated here.
 //
-// CHECK THE CODE BEFORE ADDING A CARD. Three of the eight that used to sit
+// CHECK THE CODE BEFORE ADDING A CARD. Three of the eight that first sat
 // here described things the server does not do; see the note at the top.
 const FEATURES: Array<[emoji: string, title: string, desc: string]> = [
   ['🔨', 'Live auctions', 'Open bidding rounds on bulk lots — every offer visible, updated in real time.'],
   ['🤝', 'Counter-offers', 'Not happy with a bid? Counter it. The whole conversation stays on the record.'],
   ['📋', 'Demand board', 'Buyers post what they need and at what price. Farmers fill it outright or come back with an offer.'],
-  ['🤖', 'Agents that haggle for you', 'Set your floor, your ceiling and how hard to push. When both sides have an agent switched on, either can hand a bid over and let the two of them settle it, every round written down.'],
   ['🚚', 'We book the truck, not you', 'One less thing for a farmer to arrange, and a delivery the platform answers for instead of a number the seller gave you. Who pays the freight is agreed with the bid: the seller, half each, or the buyer. Both sides follow the deal: paid → shipped → delivered.'],
   ['🏛️', 'Govt schemes hub', 'PM-KISAN to KCC — 12 schemes explained in English and Hindi, with how to apply.'],
   ['🪪', 'No anonymous sellers', 'Every seller is a reviewed partner with a name, a place, and the licence their trade needs: FSSAI for a food shop, GSTIN for a wholesale firm.'],
@@ -246,7 +249,7 @@ const SELLER_KINDS: Array<[emoji: string, title: string, desc: string]> = [
 
 const PRICING: Array<[big: string, label: string, desc: string]> = [
   ['Free', 'to join, list and browse', 'Applying, listing a crop, browsing the market, mandi rates and the forecast all cost nothing. The full forecast needs a free account. There is no signup fee.'],
-  ['2%', 'only when a deal settles', 'One flat fee on completed deals. No subscriptions.'],
+  ['2%', 'only when a deal settles', 'One flat fee on completed deals. No monthly charge to buy or sell.'],
   ['100%', 'of the money in escrow', 'Held on-platform from payment until confirmed delivery. Nobody can run with it.'],
 ];
 

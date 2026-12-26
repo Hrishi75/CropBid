@@ -245,12 +245,18 @@ export async function getAdminAnalytics() {
   const topCrops = crops.map((c) => ({ name: c.cropName, value: c._count._all }));
   const roleDistribution = roles.map((r) => ({ name: r.role, value: r._count._all }));
 
-  const [funnel, negotiations] = await Promise.all([getAdminFunnel(), getNegotiationStats()]);
+  const [funnel, negotiations, aiPlanInterest] = await Promise.all([
+    getAdminFunnel(),
+    getNegotiationStats(),
+    // How many asked to be told when the paid AI plan is ready.
+    prisma.user.count({ where: { aiPlanInterestAt: { not: null } } }),
+  ]);
 
   return {
     feePercent: PLATFORM_FEE_PERCENT,
     funnel,
     negotiations,
+    aiPlanInterest,
     charts: {
       monthlyGMV,
       monthlyRevenue,

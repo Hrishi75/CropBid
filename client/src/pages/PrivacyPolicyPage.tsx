@@ -28,7 +28,7 @@ import { CompanyDetails } from '../components/CompanyDetails';
 import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '25 December 2026';
+const UPDATED = '26 December 2026';
 const CONTACT = 'info@cropbid.in';
 
 function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
@@ -174,8 +174,8 @@ export function PrivacyPolicyPage() {
           <p>
             <strong>Trading activity.</strong> The listings you create, the photographs on
             them, bids you place or receive, counter-offers and negotiation messages, auctions
-            you take part in, the limits you set for an AI negotiating agent, buyer
-            requirements you post, offers you make against them, equipment enquiries, and the
+            you take part in, any limits you set for the AI helper while it was open, whether
+            you asked us to tell you when it is ready, buyer requirements you post, offers you make against them, equipment enquiries, and the
             record of every completed deal.
           </p>
           <p>
@@ -194,10 +194,11 @@ export function PrivacyPolicyPage() {
             on a map and remove it, and the address you typed is enough to order.
           </p>
           <p>
-            <strong>Voice recordings, if you use the microphone.</strong> Dictating a listing
-            sends that audio clip to our speech provider to be turned into text. The clip is
-            sent for transcription and the text is what we keep on the listing; we do not build
-            a voice profile, and the feature only appears when the provider is configured.
+            <strong>Voice recordings: none at the moment.</strong> Speaking to fill in a listing
+            or a request is switched off, so we do not use your microphone. While it was open,
+            the clip went to our speech provider to be turned into text, the text is what we
+            kept, and we did not build a voice profile. We will update this page before it
+            opens again.
           </p>
           <p>
             <strong>Images you upload.</strong> Listing photographs and profile pictures are
@@ -360,13 +361,15 @@ export function PrivacyPolicyPage() {
             ask us at the same time.
           </p>
           <p>
-            <strong>Sarvam AI</strong> (speech and translation) — the audio clip you record
-            when dictating a listing, and listing or requirement text to be translated. Only if
-            you use those features.
+            <strong>Sarvam AI</strong> (translation) — the text of a listing or requirement you
+            post, so that it can be read in Hindi and Marathi. It gets no voice recordings while
+            speaking to fill in a form is switched off.
           </p>
           <p>
-            <strong>Google (Gemini)</strong> — where an AI agent negotiates on your behalf, the
-            listing and bid details that negotiation is about. Only if you switch an agent on.
+            <strong>Google (Gemini)</strong> — nothing at the moment. The AI helper and
+            speaking to fill in a form run on it, and both are switched off. While they were
+            open, it got the listing and bid details of a negotiation, and the text of what was
+            said, for people who used them.
           </p>
           <p>
             <strong>Cloudinary</strong> (image hosting) — the photographs you upload.

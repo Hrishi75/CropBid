@@ -126,7 +126,7 @@ export default function JoinScreen() {
 
         <Text style={styles.title}>{t('What kind of business?')}</Text>
         <Text style={styles.copy}>
-          {t('This is what a reviewer reads first, and it decides which growers your agent looks for.')}
+          {t('This is what a reviewer reads first, and it decides which papers we ask you for.')}
         </Text>
 
         {/* All seven the server accepts, the three most common first. The form

@@ -1228,6 +1228,7 @@ export async function deleteAccount(userId: string, password: string) {
           pushToken: null,
           pushOffers: false,
           pushOffersAt: null,
+          aiPlanInterestAt: null,
           passwordResetToken: null,
           passwordResetExpires: null,
           mustChangePassword: false,

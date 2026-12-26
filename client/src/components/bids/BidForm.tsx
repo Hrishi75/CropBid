@@ -3,8 +3,7 @@
 // =============================================================================
 // The buyer-side form for submitting a bid: price (with a floor/ideal range
 // slider), quantity (capped at available), payment + delivery terms, an
-// optional message, and agent mode. When agent mode is on the buyer also sets
-// a walk-away price so the AI can auto-counter up to that ceiling.
+// optional message. The AI helper is shown locked (components/ai/AiPlanCard).
 //
 // Validates against the listing's min price and available quantity before
 // POSTing to /bids, then redirects to the buyer's bid list.
@@ -12,6 +11,9 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { AiLocked } from '../ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { ArrowIcon } from '../ui/Brand';
@@ -31,6 +33,8 @@ interface BidFormProps {
 export function BidForm({ listing }: BidFormProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useTranslation();
+  const ai = useAiPlan();
   const [price, setPrice] = useState('');
   // A small buyer starts at about a tonne rather than the whole lot.
   const small = buysSmall(user);
@@ -48,8 +52,6 @@ export function BidForm({ listing }: BidFormProps) {
   // Prefilled from the profile — the seller sees these on the order
   const [deliveryAddress, setDeliveryAddress] = useState(user?.location ?? '');
   const [contactPhone, setContactPhone] = useState(user?.phone ?? '');
-  const [agentMode, setAgentMode] = useState(true);
-  const [walkAway, setWalkAway] = useState('');
   const [loading, setLoading] = useState(false);
 
   const bidPrice = parseFloat(price) || 0;
@@ -92,8 +94,6 @@ export function BidForm({ listing }: BidFormProps) {
         contactPhone: contactPhone.trim() || undefined,
         paymentTerms: payment,
         freightPaidBy: freight,
-        agentMode,
-        walkAwayPrice: agentMode && walkAway ? parseFloat(walkAway) : undefined,
       });
       toast.success('Bid sent');
       navigate('/buyer/bids');
@@ -247,27 +247,15 @@ export function BidForm({ listing }: BidFormProps) {
           </div>
         </Section>
 
-        <Section title="Agent mode">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
-              <input type="radio" checked={!agentMode} onChange={() => setAgentMode(false)} style={{ accentColor: 'var(--cb-forest)' }} />
-              <span><strong>Manual</strong> · I send this bid as-is</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13 }}>
-              <input type="radio" checked={agentMode} onChange={() => setAgentMode(true)} style={{ accentColor: 'var(--cb-forest)' }} />
-              <span><strong>Agent</strong> · auto-counter on your behalf</span>
-            </label>
-            {agentMode && (
-              <Input
-                label="Walk-away price"
-                type="number"
-                placeholder="Max you'll go"
-                value={walkAway}
-                onChange={(e) => setWalkAway(e.target.value)}
-              />
-            )}
+        {/* The AI helper, locked. This was an "Agent" choice, picked by default,
+            that promised to counter for the buyer; the server never read it, so
+            every bid was a manual one. When the AI plan opens there is still
+            nothing to choose here until something reads the choice. */}
+        {!ai.loading && !ai.open && (
+          <div style={{ padding: '18px 0', borderBottom: '1px solid var(--cb-line)' }}>
+            <AiLocked feature="helper" label={t('Let an AI helper bargain for you')} />
           </div>
-        </Section>
+        )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, padding: '18px 0' }}>
           <Button type="submit" size="lg" loading={loading}>

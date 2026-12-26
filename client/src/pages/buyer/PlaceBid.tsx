@@ -1,9 +1,11 @@
 // =============================================================================
 // PlaceBid — Bid on a specific listing
 // =============================================================================
-// Loads the listing by :id and renders the BidForm alongside a summary + price
-// preview chart. Redirects back if the listing isn't found. See pseudoSpark
-// below for why the preview chart is seeded rather than real market data.
+// Loads the listing by :id and renders the BidForm alongside a summary of the
+// lot. Redirects back if the listing isn't found.
+//
+// The summary used to end in a price line drawn from the lot's id, with a note
+// promising AI "win likelihood" to come. Neither was real, so both are gone.
 // =============================================================================
 
 import { useState, useEffect } from 'react';
@@ -13,31 +15,11 @@ import { BidForm } from '../../components/bids/BidForm';
 import { ContractProposal } from '../../components/contracts/ContractProposal';
 import { useAuth } from '../../context/AuthContext';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { MiniChart } from '../../components/ui/Brand';
 import { formatCurrency } from '../../utils/currency';
 import { listingImage } from '../../utils/cropImages';
 import api from '../../lib/axios';
 import toast from 'react-hot-toast';
 import type { Listing } from '../../types';
-
-// Synthetic per-listing series (deterministic from id) so the preview chart
-// renders motion without claiming to be live market data. Replace with the
-// real price history when the analytics endpoint exposes it.
-function pseudoSpark(id: string, points = 11): number[] {
-  let seed = 0;
-  for (let i = 0; i < id.length; i++) seed = (seed * 31 + id.charCodeAt(i)) >>> 0;
-  const next = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return (seed & 0xffff) / 0xffff;
-  };
-  const out: number[] = [];
-  let v = 8;
-  for (let i = 0; i < points; i++) {
-    v = Math.max(2, Math.min(14, v + (next() - 0.5) * 3));
-    out.push(v);
-  }
-  return out;
-}
 
 export function PlaceBid() {
   const { id } = useParams();
@@ -68,7 +50,6 @@ export function PlaceBid() {
   if (!listing) return null;
 
   const priceMid = (listing.pricePerUnitMin + listing.pricePerUnitMax) / 2;
-  const spark = pseudoSpark(listing.id);
 
   return (
     <DashboardLayout>
@@ -119,17 +100,9 @@ export function PlaceBid() {
           </div>
 
           <div className="cb-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <div className="cb-eyebrow">Lot reference</div>
-              <span className="cb-chip" style={{ fontSize: 9.5 }}>preview</span>
-            </div>
-            <div className="cb-small" style={{ marginBottom: 8 }}>
+            <div className="cb-eyebrow" style={{ marginBottom: 10 }}>Lot reference</div>
+            <div className="cb-small">
               Listing mid-range <span className="cb-mono" style={{ color: 'var(--cb-ink)' }}>{formatCurrency(priceMid, listing.currency)}/{listing.unit.toLowerCase()}</span>
-            </div>
-            <MiniChart data={spark} color="#6b8e4e" width={220} height={32} />
-            <div className="cb-tiny" style={{ marginTop: 6 }}>
-              Synthetic series for layout only. Live agent intel (win likelihood,
-              counter suggestions) ships with the next backend update.
             </div>
           </div>
         </aside>

@@ -1,13 +1,15 @@
 // Farmer app · Home / dashboard — wired to live API data. KPIs from
 // /listings/my (active lots), /bids/incoming (pending), /transactions/stats
-// (season earnings); agent strip from /agent/config. Quick actions jump to
-// listing creation, the bids queue, and contracts.
+// (season earnings); the AI helper from /agent/config, which the server refuses
+// while the AI plan is not open, and then it is one locked row. Quick actions
+// jump to listing creation, the bids queue, and contracts.
 import React, { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { Wordmark, MARKS } from '../../components/marks';
-import { IconArrow, IconBell } from '../../components/icons';
+import { IconArrow, IconBell, IconLock } from '../../components/icons';
 import { Eyebrow, GridBg, LiveDot, Mono, StatusPill } from '../../components/buyerKit';
 import { colors, design, font } from '../../theme';
 import { useAuth } from '../../context/AuthContext';
@@ -19,6 +21,7 @@ export default function FarmerHomeScreen() {
   const insets = useSafeAreaInsets();
   const nav = useNavigation<any>();
   const { user } = useAuth();
+  const { t } = useTranslation();
 
   const [listings, setListings] = useState<Listing[]>([]);
   const [bids, setBids] = useState<Bid[]>([]);
@@ -186,8 +189,12 @@ export default function FarmerHomeScreen() {
               </View>
             </Pressable>
           ) : (
-            <Pressable style={styles.emptyCard} onPress={() => nav.navigate('Helper')}>
-              <Text style={styles.emptyText}>Turn on your AI helper — it replies to offers for you, even while you're in the field.</Text>
+            <Pressable style={styles.agentRow} onPress={() => nav.navigate('Helper')} accessibilityRole="button">
+              <View style={styles.agentIcon}><IconLock size={19} stroke={colors.forest} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.agentName}>{t('An AI helper that bargains for you')}</Text>
+                <Text style={styles.agentCrop}>{t('Coming soon as a paid plan')}</Text>
+              </View>
             </Pressable>
           )}
         </View>

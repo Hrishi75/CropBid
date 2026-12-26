@@ -9,6 +9,7 @@ import { Request, Response, NextFunction } from 'express';
 
 import * as voiceService from '../services/voice.service';
 import { isSarvamConfigured, MAX_AUDIO_SECONDS } from '../services/sarvam.service';
+import { aiFeaturesOpen } from '../utils/aiPlan';
 import type { VerifiedAudio } from '../middleware/uploadVoice';
 import { ApiError } from '../utils/ApiError';
 
@@ -22,7 +23,9 @@ import { ApiError } from '../utils/ApiError';
 export async function getVoiceStatus(_req: Request, res: Response, next: NextFunction) {
   try {
     res.json({
-      enabled: isSarvamConfigured(),
+      // Off with the rest of the AI plan too, so a tab opened before that
+      // does not show a microphone the server would refuse.
+      enabled: aiFeaturesOpen() && isSarvamConfigured(),
       // The client enforces this as its recording ceiling. Sent from here so
       // the limit lives in one place (sarvam.service) rather than being
       // duplicated as a client constant that can drift.

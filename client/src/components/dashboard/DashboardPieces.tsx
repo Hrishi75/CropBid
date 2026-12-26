@@ -11,6 +11,8 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { UNIT_LABEL, type UnitCode } from '../../pages/landing/shared';
 import { matchesAnyCrop } from '../../utils/cropAliases';
+import { AiLocked } from '../ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 import api from '../../lib/axios';
 
 // -----------------------------------------------------------------------------
@@ -90,7 +92,14 @@ interface AgentConfig {
   negotiationStyle: string;
 }
 
-export function AgentCard({ role, watching }: { role: 'FARMER' | 'BUYER'; watching: number }) {
+export function AgentCard(props: { role: 'FARMER' | 'BUYER'; watching: number }) {
+  const { open, loading } = useAiPlan();
+  if (loading) return null;
+  // Not open yet: the locked button, which says what it will do (AiPlanCard).
+  return open ? <AgentState {...props} /> : <div style={{ marginBottom: 24 }}><AiLocked feature="helper" /></div>;
+}
+
+function AgentState({ role, watching }: { role: 'FARMER' | 'BUYER'; watching: number }) {
   const [config, setConfig] = useState<AgentConfig | null>(null);
   const [failed, setFailed] = useState(false);
 

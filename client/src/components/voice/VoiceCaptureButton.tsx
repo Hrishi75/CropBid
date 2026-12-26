@@ -31,6 +31,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import api from '../../lib/axios';
+import { AiLocked } from '../ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 
 export interface VoiceDraftFields {
   cropName: string | null;
@@ -115,7 +117,15 @@ interface VoiceCaptureButtonProps<F> {
   examples?: Record<string, string>;
 }
 
-export function VoiceCaptureButton<F = VoiceDraftFields>({
+// Speaking is part of the AI plan, which is not open yet (utils/aiPlan): until
+// it is, the forms show it locked and nothing here touches the microphone.
+export function VoiceCaptureButton<F = VoiceDraftFields>(props: VoiceCaptureButtonProps<F>) {
+  const { open, loading } = useAiPlan();
+  if (loading) return null;
+  return open ? <VoiceRecorder {...props} /> : <AiLocked feature="voice" />;
+}
+
+function VoiceRecorder<F = VoiceDraftFields>({
   onDraft,
   endpoint = '/voice/listing-draft',
   prompt,

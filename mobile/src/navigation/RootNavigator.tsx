@@ -31,7 +31,7 @@ import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import OnboardingScreen from '../screens/OnboardingScreen';
 import ActivityScreen from '../screens/ActivityScreen';
 import BuyerDashboardScreen from '../screens/buyer/HomeScreen';
-import BriefScreen from '../screens/buyer/BriefScreen';
+import AiHelperScreen from '../screens/AiHelperScreen';
 import SettleScreen from '../screens/buyer/SettleScreen';
 import AuctionScreen from '../screens/buyer/AuctionScreen';
 import ListingDetailScreen from '../screens/ListingDetailScreen';
@@ -304,7 +304,7 @@ function FarmerNavigator() {
         options={{ headerShown: true, title: t('Requirement'), animation: 'slide_from_right' }}
       />
       <FarmerStack.Screen name="MyOffers" component={MyOffersScreen} options={{ animation: 'slide_from_right' }} />
-      <FarmerStack.Screen name="Helper" component={BriefScreen} options={{ presentation: 'card', animation: 'slide_from_right' }} />
+      <FarmerStack.Screen name="Helper" component={AiHelperScreen} options={{ presentation: 'card', animation: 'slide_from_right' }} />
       <FarmerStack.Screen
         name="CropSellers"
         component={CropSellersScreen as React.ComponentType<any>}

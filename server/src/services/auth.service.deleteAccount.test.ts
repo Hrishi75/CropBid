@@ -205,7 +205,7 @@ describe('anonymising a seller who has settled deals', () => {
     await deleteAccount('seller-1', PASSWORD);
 
     const scrubbed = tx.user.update.mock.calls.at(-1)?.[0].data;
-    expect(scrubbed).toMatchObject({ googleId: null, refreshToken: null, pushToken: null, pushOffers: false, pushOffersAt: null });
+    expect(scrubbed).toMatchObject({ googleId: null, refreshToken: null, pushToken: null, pushOffers: false, pushOffersAt: null, aiPlanInterestAt: null });
   });
 
   it('removes a business credit application with the account', async () => {

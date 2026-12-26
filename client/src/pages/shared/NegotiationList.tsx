@@ -4,11 +4,16 @@
 // Lists every negotiation (across listings) with a summary strip — in-progress
 // count, deals, no-deals, and win rate computed client-side from the data. Tabs
 // filter by outcome; each row links into NegotiationChat.
+//
+// While the AI plan is not open (utils/aiPlan) nobody can start one, so an
+// account with none sees the lock card. One that has some keeps its record.
 // =============================================================================
 
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { AiPlanCard } from '../../components/ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { formatCurrency } from '../../utils/currency';
@@ -31,8 +36,10 @@ const OUTCOME_META: Record<string, { label: string; color: string }> = {
 
 export function NegotiationList() {
   const { user } = useAuth();
+  const ai = useAiPlan();
   const [negotiations, setNegotiations] = useState<Negotiation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState('');
 
   useEffect(() => {
@@ -42,6 +49,7 @@ export function NegotiationList() {
         setNegotiations(res.data);
       } catch (err) {
         console.error('Failed to load negotiations:', err);
+        setFailed(true);
       } finally {
         setLoading(false);
       }
@@ -62,6 +70,26 @@ export function NegotiationList() {
   }, [negotiations]);
 
   const filtered = filter ? negotiations.filter((n) => n.finalOutcome === filter) : negotiations;
+
+  if (!ai.open && negotiations.length === 0) {
+    return (
+      <DashboardLayout>
+        <div className="cb-page-eyebrow">Negotiations</div>
+        <div style={{ marginTop: 16 }}>
+          {loading || ai.loading ? <Skeleton height={120} /> : (
+            <>
+              {failed && (
+                <p className="cb-small" style={{ margin: '0 0 12px' }}>
+                  We could not check for past negotiations. Reload the page to try again.
+                </p>
+              )}
+              <AiPlanCard feature="helper" />
+            </>
+          )}
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>

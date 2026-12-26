@@ -472,6 +472,7 @@ interface UserDetail {
   language: string;
   updatedAt: string;
   consentAt: string | null;
+  aiPlanInterestAt?: string | null;
   consentVersion: string | null;
   mustChangePassword: boolean;
   hasPassword: boolean;
@@ -560,6 +561,7 @@ function UserDetailPanel({ userId }: { userId: string }) {
         {detail.mustChangePassword && <Row label="Password" value="temporary, must change at next sign-in" />}
         <Row label="Language" value={detail.language} />
         <Row label="Consent" value={detail.consentAt ? `${day(detail.consentAt)} (policy ${detail.consentVersion ?? '?'})` : 'none recorded'} />
+        {detail.aiPlanInterestAt && <Row label="AI plan" value={`asked to be told when ready, ${day(detail.aiPlanInterestAt)}`} />}
         <Row label="Wallet" value={detail.walletBalance === null ? 'never opened' : `${detail.walletBalance.toLocaleString('en-IN')} credits`} />
         <Row label="Last updated" value={day(detail.updatedAt)} />
       </Section>

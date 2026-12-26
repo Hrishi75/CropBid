@@ -59,6 +59,12 @@ export const config = {
     appSessionDays: parseInt(process.env.APP_SESSION_DAYS || '90', 10),
   },
 
+  // The AI helper and speaking to fill in a form. OFF unless this is exactly
+  // "true": they are shown as "coming soon as a paid plan" (utils/aiPlan.ts).
+  // On, they are open to everyone for nothing, which is for a development
+  // server. Automatic translation is not part of this and always runs.
+  aiFeaturesOpen: process.env.AI_FEATURES_OPEN === 'true',
+
   // Google Gemini AI
   geminiApiKey: process.env.GEMINI_API_KEY || '',
 

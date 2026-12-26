@@ -6,11 +6,19 @@
 // to auto-negotiate, preferred crops, and max distance — the guardrails the
 // agent stays within. Loads the saved config from /agent on mount and saves
 // changes back. Also toggles the agent on/off.
+//
+// While the AI plan is not open (utils/aiPlan) the page is a lock card instead,
+// and none of the settings are loaded. Two things to put right before it opens:
+// no button anywhere starts a negotiation, and the "wins 78%" figures below are
+// typed in, not measured.
 // =============================================================================
 
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { AiPlanCard } from '../../components/ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { ArrowIcon } from '../../components/ui/Brand';
@@ -44,6 +52,18 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 export function AgentConfigPage() {
+  const { t } = useTranslation();
+  const { open, loading } = useAiPlan();
+  if (open) return <AgentSettings />;
+  return (
+    <DashboardLayout>
+      <div className="cb-page-eyebrow">{t('AI helper')}</div>
+      <div style={{ marginTop: 16 }}>{!loading && <AiPlanCard feature="helper" />}</div>
+    </DashboardLayout>
+  );
+}
+
+function AgentSettings() {
   const { user } = useAuth();
   const [config, setConfig] = useState<AgentConfig | null>(null);
   const [loading, setLoading] = useState(true);

@@ -8,7 +8,6 @@
   "Transactions": "व्यवहार",
   "Analytics": "विश्लेषण",
   "Browse": "ब्राउझ करा",
-  "Agent": "एजंट",
   "Account": "खाते",
   "Users": "वापरकर्ते",
   "Logistics": "लॉजिस्टिक्स",
@@ -408,5 +407,17 @@
   "Your browser checks this by itself. Only the city is saved, never your exact place.": "ही तपासणी तुमचा ब्राउझर स्वतः करतो. फक्त शहर सेव्ह होते, तुमचे नेमके ठिकाण कधीच नाही.",
   "Your PIN code": "तुमचा पिन कोड",
   "Check": "तपासा",
-  "We don't deliver to {{pin}} yet": "आम्ही अजून {{pin}} ला डिलिव्हरी करत नाही"
+  "We don't deliver to {{pin}} yet": "आम्ही अजून {{pin}} ला डिलिव्हरी करत नाही",
+  "AI helper": "AI मदतनीस",
+  "Coming soon as a paid plan": "लवकरच येत आहे, सशुल्क प्लॅन म्हणून",
+  "An AI helper that bargains for you": "तुमच्यासाठी घासाघीस करणारा AI मदतनीस",
+  "Let an AI helper bargain for you": "AI मदतनीसाला तुमच्यासाठी घासाघीस करू द्या",
+  "You will set your lowest price. It will answer buyers for you, push for a better price, and never go below your limit.": "तुम्ही तुमचा सर्वात कमी भाव ठरवाल. तो तुमच्या वतीने खरेदीदारांना उत्तर देईल, चांगला भाव मागेल, आणि तुमच्या मर्यादेच्या खाली कधीच जाणार नाही.",
+  "You will set the most you will pay. It will answer sellers for you, push for a better price, and never go above your limit.": "तुम्ही तुमचा सर्वात जास्त भाव ठरवाल. तो तुमच्या वतीने विक्रेत्यांना उत्तर देईल, चांगला भाव मागेल, आणि तुमच्या मर्यादेच्या वर कधीच जाणार नाही.",
+  "Speak, and the form will fill itself in. You will check it before it is posted.": "तुम्ही बोलाल आणि फॉर्म आपोआप भरेल. पोस्ट होण्याआधी तुम्ही तो तपासाल.",
+  "There is nothing to pay now, and everything else on CropBid works without it.": "आत्ता काहीही द्यायचे नाही, आणि CropBid वरील बाकी सर्व काही याशिवायही चालते.",
+  "Tell me when it's ready": "तयार झाल्यावर मला सांगा",
+  "Done. We will tell you once, when it is ready.": "झाले. तयार झाल्यावर आम्ही तुम्हाला एकदा सांगू.",
+  "Take me off the list": "मला यादीतून काढा",
+  "Could not save that. Please try again.": "हे सेव्ह झाले नाही. कृपया पुन्हा प्रयत्न करा."
 }

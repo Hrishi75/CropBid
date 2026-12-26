@@ -36,7 +36,7 @@ import { CompanyDetails } from '../components/CompanyDetails';
 import { COMPANY } from '../content/company';
 import { GrievanceOfficer } from '../components/GrievanceOfficer';
 
-const UPDATED = '24 December 2026';
+const UPDATED = '26 December 2026';
 const CONTACT = 'info@cropbid.in';
 
 const JURISDICTION = 'Pune, Maharashtra';
@@ -158,9 +158,8 @@ export function TermsPage() {
           <p>
             When you list, you confirm that you have the right to sell the produce, that it is
             described accurately, and that you can actually supply the quantity you list. You
-            set your own price. You may open a listing to bids, run it as a timed auction, put
-            a retail price on it for households, or let an AI agent negotiate inside limits you
-            set — the limits are yours and the resulting deal is yours.
+            set your own price. You may open a listing to bids, run it as a timed auction, or
+            put a retail price on it for households.
           </p>
           <p>
             Accepting a bid sells the quantity in that bid to that buyer, and anything left
