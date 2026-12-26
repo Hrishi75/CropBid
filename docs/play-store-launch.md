@@ -331,6 +331,26 @@ advice, check Google's loan rules for India, and update the Financial features
 form. Google's personal-loan rules describe loans to individual consumers and
 do not say whether business loans count.
 
+## The AI helper
+
+The app shows it locked: "Coming soon as a paid plan", with no price and no
+"Subscribe" button, only "Tell me when it's ready". Keep it that way until a
+plan can really be bought, because a purchase button that leads nowhere reads as
+broken to Google's reviewers. Do not mention it in the store text or
+screenshots.
+
+Before selling it inside the app:
+
+- **Google Play billing.** A subscription to a feature used inside the app is a
+  digital purchase, which Google's payments policy wants bought through its own
+  billing, for a cut. It has run a programme for other payment methods in India;
+  check whether it still does. Razorpay inside the app is not the default choice
+  here, although it is for vegetables and crops.
+- **Google's forms.** Declare in-app purchases, and redo Data safety for whatever
+  the helper sends to its AI provider.
+- **Make it work first.** Nothing in the app or on the website can start a
+  negotiation today (CLAUDE.md §9).
+
 ## Google's pages
 
 - [Precise location](https://support.google.com/googleplay/android-developer/answer/17033915): the declaration, its use cases and its dates

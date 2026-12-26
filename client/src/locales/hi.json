@@ -8,7 +8,6 @@
   "Transactions": "लेन-देन",
   "Analytics": "विश्लेषण",
   "Browse": "ब्राउज़ करें",
-  "Agent": "एजेंट",
   "Account": "खाता",
   "Users": "उपयोगकर्ता",
   "Logistics": "लॉजिस्टिक्स",
@@ -408,5 +407,17 @@
   "Your browser checks this by itself. Only the city is saved, never your exact place.": "यह जाँच आपका ब्राउज़र खुद करता है। सिर्फ़ शहर सेव होता है, आपकी सही जगह कभी नहीं।",
   "Your PIN code": "आपका पिन कोड",
   "Check": "जाँचें",
-  "We don't deliver to {{pin}} yet": "हम अभी {{pin}} पर डिलीवर नहीं करते"
+  "We don't deliver to {{pin}} yet": "हम अभी {{pin}} पर डिलीवर नहीं करते",
+  "AI helper": "AI सहायक",
+  "Coming soon as a paid plan": "जल्द आ रहा है, पेड प्लान के रूप में",
+  "An AI helper that bargains for you": "आपके लिए मोल-भाव करने वाला AI सहायक",
+  "Let an AI helper bargain for you": "AI सहायक को अपने लिए मोल-भाव करने दें",
+  "You will set your lowest price. It will answer buyers for you, push for a better price, and never go below your limit.": "आप अपना सबसे कम दाम तय करेंगे। यह आपकी तरफ़ से खरीदारों को जवाब देगा, बेहतर दाम माँगेगा, और आपकी सीमा से नीचे कभी नहीं जाएगा।",
+  "You will set the most you will pay. It will answer sellers for you, push for a better price, and never go above your limit.": "आप अपना सबसे ज़्यादा दाम तय करेंगे। यह आपकी तरफ़ से विक्रेताओं को जवाब देगा, बेहतर दाम माँगेगा, और आपकी सीमा से ऊपर कभी नहीं जाएगा।",
+  "Speak, and the form will fill itself in. You will check it before it is posted.": "आप बोलेंगे और फ़ॉर्म अपने आप भर जाएगा। पोस्ट होने से पहले आप उसे जाँच लेंगे।",
+  "There is nothing to pay now, and everything else on CropBid works without it.": "अभी कुछ नहीं देना है, और CropBid पर बाकी सब कुछ इसके बिना भी चलता है।",
+  "Tell me when it's ready": "तैयार होने पर मुझे बताएँ",
+  "Done. We will tell you once, when it is ready.": "हो गया। तैयार होने पर हम आपको एक बार बताएँगे।",
+  "Take me off the list": "मुझे सूची से हटाएँ",
+  "Could not save that. Please try again.": "यह सेव नहीं हुआ। कृपया फिर कोशिश करें।"
 }

@@ -9,13 +9,15 @@
 
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { ListingCard } from '../../components/listings/ListingCard';
 import { ListingFilters } from '../../components/listings/ListingFilters';
 import { RatesBoard } from '../../components/listings/RatesBoard';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { ArrowIcon } from '../../components/ui/Brand';
+import { LockIcon } from '../../components/ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 import { useAuth } from '../../context/AuthContext';
 import { buysSmall } from '../../utils/smallBuyer';
 import api from '../../lib/axios';
@@ -28,6 +30,8 @@ const LOT_SIZES = [0, 10, 50, 100];
 type Scope = 'city' | 'state' | 'all';
 
 export function BrowseListings() {
+  const { t } = useTranslation();
+  const ai = useAiPlan();
   const { user } = useAuth();
   // An exporter filling a container has no use for a 40 kg lot or a Grade C
   // one, so Grade A and 10+ quintals are on when they arrive, shown as chips
@@ -125,9 +129,9 @@ export function BrowseListings() {
           <button type="button" className={`cb-pill ${view === 'grid' ? 'active' : ''}`} onClick={() => setView('grid')}>Grid</button>
           <button type="button" className={`cb-pill ${view === 'row' ? 'active' : ''}`} onClick={() => setView('row')}>Table</button>
         </div>
-        <Link to="/agent" className="cb-btn cb-btn-primary" style={{ marginLeft: 'auto' }}>
-          Brief agent
-          <ArrowIcon />
+        <Link to="/agent" className="cb-btn cb-btn-ghost" style={{ marginLeft: 'auto' }}>
+          {!ai.loading && !ai.open && <LockIcon />}
+          {t('AI helper')}
         </Link>
       </div>
 
@@ -170,7 +174,7 @@ export function BrowseListings() {
           ) : listings.length === 0 ? (
             <EmptyState
               title="No lots match"
-              description="Loosen filters or brief your agent to auto-bid as new lots land."
+              description="Loosen the filters, or post what you need and let sellers come to you."
             />
           ) : view === 'grid' ? (
             <div className="cb-cards-sm" style={{ gap: 16 }}>

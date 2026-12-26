@@ -18,6 +18,8 @@ import { useAuth } from '../../context/AuthContext';
 import { NotificationDropdown } from './NotificationDropdown';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { getNavSections, isNavItemActive } from './nav';
+import { LockIcon } from '../ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 import { ModeSwitch } from './ModeSwitch';
 
 interface NavbarProps {
@@ -33,6 +35,8 @@ export function Navbar({ onMenuClick }: NavbarProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   const [mainSection, settingsSection] = getNavSections(user?.role);
+  const ai = useAiPlan();
+  const aiLocked = !ai.loading && !ai.open;
 
   // Close the avatar menu on outside click
   useEffect(() => {
@@ -126,6 +130,7 @@ export function Navbar({ onMenuClick }: NavbarProps) {
                         onClick={() => setMenuOpen(false)}
                       >
                         {t(item.label)}
+                        {item.ai && aiLocked && <span style={{ marginLeft: 6, display: 'inline-flex', verticalAlign: '-1px' }}><LockIcon size={12} /></span>}
                       </Link>
                     ))}
                     <button
@@ -155,6 +160,7 @@ export function Navbar({ onMenuClick }: NavbarProps) {
               className={`cb-topnav-link ${isActive ? 'active' : ''}`}
             >
               <span>{t(item.label)}</span>
+              {item.ai && aiLocked && <LockIcon size={11} />}
               {item.badge !== undefined && item.badge > 0 && (
                 <span className="cb-count">{item.badge}</span>
               )}

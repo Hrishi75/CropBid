@@ -86,7 +86,7 @@ export function IncomingBids() {
       ) : bids.length === 0 ? (
         <EmptyState
           title="No bids yet"
-          description="Once buyers start bidding on your listings, they'll appear here. Your agent will route them by priority."
+          description="Once buyers start bidding on your listings, they'll appear here."
         />
       ) : (
         <div className="cb-card" style={{ padding: 0 }}>

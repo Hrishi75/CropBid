@@ -29,7 +29,7 @@ import { Mono } from '../../components/buyerKit';
 import { LanguageChips } from '../../components/LanguagePicker';
 import { PressScale } from '../../components/motion';
 import {
-  IconAgent, IconBell, IconBell2, IconDoc, IconGlobe, IconHelp, IconInfo, IconLogout,
+  IconAgent, IconBell, IconBell2, IconDoc, IconGlobe, IconHelp, IconInfo, IconLock, IconLogout,
   IconMarket, IconPin, IconShare, IconShield, IconUser, IconWallet,
 } from '../../components/icons';
 import type { User } from '../../api/types';
@@ -39,6 +39,7 @@ import { colors, design, font } from '../../theme';
 import { pushAvailable } from '../../lib/push';
 import { MenuRow, SectionTitle, Tile, profileStyles as p } from './ShopperProfile';
 import { ModeSwitch } from '../../components/ModeSwitch';
+import { useAiPlan } from '../../lib/aiPlan';
 import { IconBasket, IconChevR } from '../../components/icons';
 
 export function SellerProfile({
@@ -57,6 +58,7 @@ export function SellerProfile({
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
+  const { open: aiOpen } = useAiPlan();
   const insets = useSafeAreaInsets();
   // The profile is a tab inside the seller's tab navigator, so the other tabs
   // (stock, offers) are reachable by name from here.
@@ -202,9 +204,9 @@ export function SellerProfile({
                 onPress={() => nav.navigate('MyOffers')}
               />
               <MenuRow
-                Icon={IconAgent}
+                Icon={aiOpen ? IconAgent : IconLock}
                 label={t('Your AI helper')}
-                hint={t('Answers offers for you')}
+                hint={aiOpen ? t('Answers offers for you') : t('Coming soon as a paid plan')}
                 onPress={() => nav.navigate('Helper')}
               />
               <MenuRow

@@ -199,6 +199,7 @@ export async function getUserDetail(userId: string) {
       updatedAt: true,
       consentAt: true,
       consentVersion: true,
+      aiPlanInterestAt: true,
       mustChangePassword: true,
       password: true,
       googleId: true,

@@ -31,6 +31,7 @@ import {
 } from '../lib/idle';
 import type { User } from '../types';
 import { canSwitchToBuying, type AccountMode } from '../utils/accountMode';
+import { forgetAiPlan } from '../utils/aiPlanStore';
 
 interface AuthContextType {
   user: User | null;
@@ -209,6 +210,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('auth:logout', handleLogout);
     return () => window.removeEventListener('auth:logout', handleLogout);
   }, []);
+
+  // What this account answered on the locked AI card goes with its session. In
+  // the cleanup, so it runs on sign-out and on a switch to another account, and
+  // before the next person's pages read theirs.
+  const userId = user?.id;
+  useEffect(() => () => forgetAiPlan(), [userId]);
 
   // -------------------------------------------------------------------------
   // Idle timeout — sign out after 15 minutes with no interaction

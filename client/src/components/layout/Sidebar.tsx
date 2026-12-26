@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { getNavSections, isNavItemActive, type PendingCounts } from './nav';
 import { ModeSwitch } from './ModeSwitch';
+import { LockIcon } from '../ai/AiPlanCard';
+import { useAiPlan } from '../../utils/aiPlan';
 
 interface SidebarProps {
   mobile?: boolean;
@@ -25,6 +27,8 @@ export function Sidebar({ mobile, onNavigate, pendingCounts }: SidebarProps = {}
   const location = useLocation();
 
   const sections = getNavSections(user?.role, pendingCounts);
+  const ai = useAiPlan();
+  const aiLocked = !ai.loading && !ai.open;
 
   return (
     <aside
@@ -53,6 +57,7 @@ export function Sidebar({ mobile, onNavigate, pendingCounts }: SidebarProps = {}
                 className={`cb-sidebar-link ${isActive ? 'active' : ''}`}
               >
                 <span>{t(item.label)}</span>
+                {item.ai && aiLocked && <LockIcon size={12} />}
                 {item.badge !== undefined && item.badge > 0 && (
                   <span className="cb-count">{item.badge}</span>
                 )}

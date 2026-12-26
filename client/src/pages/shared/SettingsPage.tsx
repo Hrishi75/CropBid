@@ -201,7 +201,7 @@ export function SettingsPage() {
         </Section>
 
         {isFarmer && user?.farmerProfile && (
-          <Section title="Farm" hint="Your agent uses these to match buyers and set price anchors.">
+          <Section title="Farm" hint="Where your farm is, how big it is and what you grow.">
             <div className="cb-form-grid-2">
               <Input
                 label="Farm size (acres)"

@@ -728,7 +728,18 @@ export async function updateDeliveryStatus(
   return data;
 }
 
-// --- AI agent ---
+// --- AI plan: is it open, and has this account asked to be told? ---
+export async function getAiPlan(): Promise<{ open: boolean; interested: boolean }> {
+  const { data } = await api.get<{ open: boolean; interested: boolean }>('/ai-plan');
+  return data;
+}
+
+export async function setAiPlanInterest(interested: boolean): Promise<{ open: boolean; interested: boolean }> {
+  const { data } = await api.put<{ open: boolean; interested: boolean }>('/ai-plan/interest', { interested });
+  return data;
+}
+
+// --- AI agent (refused with a 403 while the AI plan is not open) ---
 export async function getAgentConfig(): Promise<AgentConfig> {
   const { data } = await api.get<AgentConfig>('/agent/config');
   return data;

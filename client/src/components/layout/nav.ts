@@ -15,6 +15,8 @@ export interface NavItem {
   label: string;
   path: string;
   badge?: number;
+  /** Part of the AI plan: drawn with a lock while that is not open. */
+  ai?: boolean;
 }
 
 export interface NavSection {
@@ -72,7 +74,7 @@ export function getNavSections(role: Role | undefined, pendingCounts?: PendingCo
           { label: 'Demand board', path: '/demand' },
           { label: 'Offers', path: '/farmer/offers' },
           { label: 'Auctions', path: '/auctions' },
-          { label: 'Negotiations', path: '/negotiations', badge: pendingCounts?.negotiations },
+          { label: 'Negotiations', path: '/negotiations', badge: pendingCounts?.negotiations, ai: true },
           { label: 'Transactions', path: '/transactions' },
           { label: 'Contracts', path: '/contracts' },
           { label: 'Deliveries', path: '/farmer/deliveries' },
@@ -82,7 +84,7 @@ export function getNavSections(role: Role | undefined, pendingCounts?: PendingCo
       {
         title: 'Settings',
         items: [
-          { label: 'Agent', path: '/agent' },
+          { label: 'AI helper', path: '/agent', ai: true },
           { label: 'Account', path: '/settings' },
         ],
       },
@@ -125,7 +127,7 @@ export function getNavSections(role: Role | undefined, pendingCounts?: PendingCo
         { label: 'My requirements', path: '/buyer/requirements' },
         { label: 'Demand board', path: '/demand' },
         { label: 'Auctions', path: '/auctions' },
-        { label: 'Negotiations', path: '/negotiations', badge: pendingCounts?.negotiations },
+        { label: 'Negotiations', path: '/negotiations', badge: pendingCounts?.negotiations, ai: true },
         { label: 'Transactions', path: '/transactions' },
         { label: 'Contracts', path: '/contracts' },
         { label: 'Analytics', path: '/buyer/analytics' },
@@ -134,7 +136,7 @@ export function getNavSections(role: Role | undefined, pendingCounts?: PendingCo
     {
       title: 'Settings',
       items: [
-        { label: 'Agent', path: '/agent' },
+        { label: 'AI helper', path: '/agent', ai: true },
         { label: 'Account', path: '/settings' },
       ],
     },

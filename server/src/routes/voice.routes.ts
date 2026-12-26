@@ -13,6 +13,7 @@ import { Router } from 'express';
 import * as voiceController from '../controllers/voice.controller';
 import { authenticate } from '../middleware/auth';
 import { requireRole } from '../middleware/roleGuard';
+import { requireAiOpen } from '../middleware/aiOpen';
 import { uploadVoice, assertRealAudio } from '../middleware/uploadVoice';
 import { voiceLimiter } from '../middleware/rateLimiter';
 
@@ -24,6 +25,10 @@ router.use(authenticate);
 // limiter — it costs nothing and rate-limiting it would hide the mic button on
 // a busy tab.
 router.get('/status', requireRole('FARMER', 'BUYER'), voiceController.getVoiceStatus);
+
+// Speaking to fill in a form is part of the AI plan, which is off for now
+// (utils/aiPlan.ts). Before the limiter, so a refusal spends nothing.
+router.use(requireAiOpen);
 
 // Everything below spends money. The limiter goes here, AFTER authenticate, so
 // its key can include the user id — mounted at the app level it would only ever

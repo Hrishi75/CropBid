@@ -34,6 +34,8 @@ interface AdminData {
     total: number; deals: number; noDeals: number; inProgress: number;
     avgRounds: number | null; avgSecondsToDeal: number | null;
   };
+  /** How many pressed "Tell me when it's ready" on the locked AI card. */
+  aiPlanInterest?: number;
   charts: {
     monthlyGMV: { name: string; value: number }[];
     monthlyRevenue: { name: string; value: number }[];
@@ -79,6 +81,7 @@ function analyticsCsv(d: AdminData): { csv: string; count: number } {
   rows.push(['Negotiations', 'Total', n.total], ['Negotiations', 'Deals', n.deals], ['Negotiations', 'No deal', n.noDeals],
     ['Negotiations', 'In progress', n.inProgress], ['Negotiations', 'Average rounds', n.avgRounds],
     ['Negotiations', 'Average seconds to a deal', n.avgSecondsToDeal]);
+  rows.push(['AI plan', 'Asked to be told when ready', d.aiPlanInterest ?? 0]);
   return { csv: toCsv(['Metric', 'Period or item', 'Value'], rows), count: rows.length };
 }
 
@@ -287,7 +290,7 @@ export function AdminAnalytics() {
       </div>
 
       <div className="cb-card">
-        <div className="cb-eyebrow" style={{ marginBottom: 14 }}>Agent negotiations · all time</div>
+        <div className="cb-eyebrow" style={{ marginBottom: 14 }}>AI helper · all time</div>
         <div className="cb-cols-2" style={{ gap: 8 }}>
           {[
             ['Negotiations', neg.total.toLocaleString()],
@@ -296,6 +299,7 @@ export function AdminAnalytics() {
             ['Still going', neg.inProgress.toLocaleString()],
             ['Avg rounds when finished', neg.avgRounds === null ? 'none finished' : neg.avgRounds.toFixed(1)],
             ['Avg time to a deal', neg.avgSecondsToDeal === null ? 'no deals yet' : duration(neg.avgSecondsToDeal)],
+            ['Asked to be told about the AI plan', (data.aiPlanInterest ?? 0).toLocaleString()],
           ].map(([label, val]) => (
             <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--cb-line)' }}>
               <span className="cb-mono cb-tiny" style={{ color: 'var(--cb-ink-3)' }}>{label.toUpperCase()}</span>

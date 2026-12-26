@@ -273,6 +273,11 @@ model User {
   pushOffers   Boolean   @default(false)
   pushOffersAt DateTime?
 
+  /// When they asked to be told that the paid AI plan is ready (aiPlan.service),
+  /// null if they have not asked or have changed their mind. It is a promise to
+  /// tell them once, not a sign-up for offers and not a purchase.
+  aiPlanInterestAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
